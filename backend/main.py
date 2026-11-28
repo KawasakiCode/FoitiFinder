@@ -21,6 +21,7 @@ request for your own row becomes a lookup for a user called "me".
 
 import logging  # noqa: F401  (kept so `uvicorn main:app --log-level` is unsurprising)
 import os
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, status
@@ -30,6 +31,7 @@ from fastapi.responses import JSONResponse
 
 import app_version
 import error_reporting
+import keep_warm
 from app_logging import logger
 from routers import (
     feed,
@@ -69,7 +71,28 @@ error_reporting.install()
 #API_DOCS=on in the shell to get them back; Render simply never sets it.
 _docs_enabled = os.getenv("API_DOCS", "").lower() in {"1", "on", "true", "yes"}
 
+#THE BACKGROUND PING LIVES AND DIES WITH THE APP.
+#
+#A LIFESPAN RATHER THAN @app.on_event("startup"), which FastAPI deprecated,
+#and rather than a task started at import time: importing this module must
+#stay free of side effects, because the test suite imports it with no event
+#loop running and asyncio.create_task would raise on the spot.
+#
+#THE SHUTDOWN HALF EARNS ITS KEEP AS MUCH AS THE STARTUP HALF. Render restarts
+#this process on every deploy, and a task still pending at exit makes asyncio
+#print "Task was destroyed but it is pending!" every single time - noise that
+#trains people to ignore shutdown warnings.
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ping = keep_warm.start()
+    try:
+        yield
+    finally:
+        await keep_warm.stop(ping)
+
+
 app = FastAPI(
+    lifespan=lifespan,
     docs_url="/docs" if _docs_enabled else None,
     redoc_url="/redoc" if _docs_enabled else None,
     openapi_url="/openapi.json" if _docs_enabled else None,
@@ -128,15 +151,21 @@ app.include_router(profiles.router, tags=["profiles"])
 #alive. The access log lines it produces are filtered out in
 #app_logging.py; a non-200 from here still gets logged.
 #
-#ALSO THE KEEP-ALIVE TARGET, and something does hit it:
-#.github/workflows/keep-warm.yml asks for this path every ~10 minutes so
-#Render never reaches its 15-minute spin-down and nobody pays the ~60s cold
-#start. Render's own health-check polling does NOT prevent that spin-down -
-#the traffic has to come from outside - and a request the service made to
-#itself would not either, since it never traverses Render's public router.
-#That workflow's header has the cost: keeping one service awake spends 744 of
-#the workspace's 750 free instance hours in a 31-day month, so there is room
-#for exactly one.
+#ALSO THE KEEP-ALIVE TARGET, and something does hit it: keep_warm.py asks
+#for this path every ten minutes from inside this very process, so Render
+#never reaches its 15-minute spin-down and nobody pays the ~60s cold start.
+#
+#RENDER'S OWN HEALTH-CHECK POLLING DOES NOT PREVENT THAT SPIN-DOWN. Only
+#INBOUND traffic resets the idle timer and the platform's own probes do not
+#count. A request to localhost would not count either - it never leaves the
+#container. A request to the service's own PUBLIC url does: it goes out
+#through Render's egress and comes back in through the public router, which is
+#exactly what keep_warm.py sends. That distinction IS the mechanism.
+#
+#See that module's header for the rest: the cost (744 of the workspace's 750
+#free instance hours in a 31-day month, so there is room for exactly one
+#always-awake free service) and the thing it cannot do (wake a service that is
+#already down, because there is no process left to send the ping).
 #
 #IT MUST NOT TOUCH THE DATABASE. No Depends(get_db), no query, nothing. Neon's
 #free plan allows ~400 compute hours a month and suspends after 5 minutes of

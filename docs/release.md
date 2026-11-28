@@ -160,6 +160,32 @@ Things that are true of this repo right now and are not code:
   that answers questions about students' religion and sexual orientation. Set
   it in a local shell when you want them; if it ever appears on the Render
   dashboard, the start-up log says so in a warning.
+- **The service keeps itself awake, and that spends the whole free quota.**
+  `backend/keep_warm.py` asks this service's own public `/health` for a page
+  every ten minutes, from inside the process. A free Render instance spins
+  down after fifteen minutes idle and the next request then waits ~60s for it
+  to come back - longer than the app's 30s timeout, so that request *fails*
+  rather than merely feeling slow. The ping works because it leaves Render and
+  returns through the public router: only inbound traffic resets the idle
+  timer, so a request to `localhost` would do nothing at all. It is gated on
+  `RENDER_EXTERNAL_URL`, which Render sets and a laptop does not, so nothing
+  pings from a development machine or from CI. The boot log says
+  `keep-warm: <url> every 10 minutes` when it is running, and says why when it
+  is not; if `RENDER_EXTERNAL_URL` ever arrives empty, point `KEEP_WARM_URL`
+  at the public url instead.
+
+  **It spends 744 of the workspace's 750 free instance hours** in a 31-day
+  month, so there is room for exactly one always-awake free service. A second
+  would exhaust the cap around mid-month, and Render then suspends every free
+  web service in the workspace rather than just the newer one.
+
+  **It cannot wake a service that is already down.** No process, no ping - so
+  a crash, an OOM kill inside 512MB, or a failed deploy leaves the service
+  asleep until a real request arrives. The app reports that failure through
+  Sentry, which is the signal to go and spin it back up; an external scheduler
+  would have done it unattended. Set `KEEP_WARM=off` on the dashboard to stop
+  the pings without a deploy, which is also what to do the day this moves to a
+  paid instance and there is no spin-down left to prevent.
 - **Rate limits are per worker.** `backend/rate_limit.py` keeps its counters in
   process memory because there is no Redis, so the real ceiling is the written
   limit multiplied by the gunicorn worker count, and a deploy resets them. They

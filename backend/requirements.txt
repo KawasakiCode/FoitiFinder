@@ -42,6 +42,13 @@ python-dotenv==1.2.1
 #- see error_reporting.py.
 sentry-sdk==2.74.0
 
+#the HTTP client, imported directly by keep_warm.py for the self-ping that
+#stops the free Render instance spinning down - and what fastapi's TestClient
+#is built on. It would ship either way, because firebase_admin requires
+#`httpx[http2]==0.28.1` outright; it is pinned up here rather than among the
+#resolved dependencies below because the code now imports it itself.
+httpx==0.28.1
+
 # resolved dependencies of the above, pinned for reproducibility.
 #
 # THIS BLOCK HAS TO BE THE WHOLE CLOSURE OR IT IS NOT A LOCKFILE. Seven were
@@ -71,13 +78,13 @@ greenlet==3.5.6
 grpcio-status==1.84.1
 grpcio==1.84.1
 h11==0.16.0
+#THE HTTP/2 TRIO - h2, hpack and hyperframe - are here because firebase_admin
+#requires `httpx[http2]`, not because any code asks for http2: an extra pulls
+#its own dependencies in whether the feature is used or not. Removing them
+#breaks the install, not merely http2.
 h2==4.4.1
 hpack==4.2.0
 httpcore==1.0.9
-#NOT TEST TOOLING, despite being what fastapi's TestClient is built on.
-#firebase_admin requires `httpx[http2]==0.28.1` outright, so it - and the
-#h2/hpack/hyperframe trio above it - ship in production whatever the tests do.
-httpx==0.28.1
 hyperframe==6.1.0
 idna==3.20
 Mako==1.4.3
