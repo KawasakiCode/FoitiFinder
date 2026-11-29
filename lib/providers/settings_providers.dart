@@ -1,5 +1,7 @@
-//The provider that loads and changes global settings like dark mode, language. 
+//The provider that loads and changes global settings like dark mode, language.
 //used only for settings within the settings page
+
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -18,7 +20,7 @@ class SettingsProvider extends ChangeNotifier {
   //The provider when initialized loads data from disk or if disk is empty loads the defaults
   //using this way we save the time of making a call to the db
   //99% of the time disk will be correct anyway
-  SettingsProvider(this._prefs){
+  SettingsProvider(this._prefs) {
     _loadDefaults();
   }
 
@@ -58,8 +60,11 @@ class SettingsProvider extends ChangeNotifier {
   void _loadDefaults() {
     //isDark==true means DARK (matches toggleTheme + fetchSettingsFromApi);
     //default (no saved pref) is dark.
-    _themeMode = (_prefs.getBool('isDark') ?? true) ? ThemeMode.dark : ThemeMode.light;
-    _matchNotificationsEnabled = (_prefs.getBool('match_notifications_enabled') ?? false) ? true : false;
+    _themeMode = (_prefs.getBool('isDark') ?? true)
+        ? ThemeMode.dark
+        : ThemeMode.light;
+    _matchNotificationsEnabled =
+        (_prefs.getBool('match_notifications_enabled') ?? false) ? true : false;
     //KEY NAME MATTERS: changeLanguage() and fetchSettingsFromApi() both write
     //'language_code'. Reading 'language' here meant this lookup ALWAYS missed,
     //so every launch started in the fallback language and then visibly flipped
@@ -81,13 +86,12 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> fetchSettingsFromApi(String uid) async {
     SettingsModel data = await ApiService.getUsersSettings(uid);
     UserModel? userData = await ApiService.getUserData(uid);
-    //Theme  
-    if(_prefs.getBool('isDark') == null) {
+    //Theme
+    if (_prefs.getBool('isDark') == null) {
       bool isDark = data.isDark ?? false;
       _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
       _prefs.setBool('isDark', isDark);
-    }
-    else {
+    } else {
       _themeMode = _prefs.getBool('isDark')! ? ThemeMode.dark : ThemeMode.light;
     }
 
@@ -95,87 +99,82 @@ class SettingsProvider extends ChangeNotifier {
     //NOTE: the prefs key changed with the column rename, so the first launch
     //after this ships finds nothing on disk and refetches from the API once.
     //Graceful - nothing is lost, it just costs one round trip.
-    if(_prefs.getStringList('preferred_gender') == null) {
-      _preferredGender =  (userData?.preferredGender == null
-      ? {}
-      : userData!.preferredGender!.split(',').toSet());
+    if (_prefs.getStringList('preferred_gender') == null) {
+      _preferredGender = (userData?.preferredGender == null
+          ? {}
+          : userData!.preferredGender!.split(',').toSet());
       _prefs.setStringList('preferred_gender', _preferredGender.toList());
-    } 
-    else {
+    } else {
       List<String>? savedList = _prefs.getStringList('preferred_gender');
-      if(savedList != null) {
+      if (savedList != null) {
         _preferredGender = savedList.toSet();
       }
     }
 
-    if(_prefs.getString('gender') == null) {
+    if (_prefs.getString('gender') == null) {
       _gender = userData?.gender ?? "";
       _prefs.setString('gender', _gender);
-    } 
-    else {
+    } else {
       _gender = _prefs.getString('gender') ?? "";
     }
 
     //Age range
-    if(_prefs.getInt('min_age') == null || _prefs.getInt('max_age') == null) {
-      _ageRange = RangeValues(userData?.minAgeRange == null ? 18 : userData!.minAgeRange!.toDouble(),
-        userData?.maxAgeRange == null ? 30 : userData!.maxAgeRange!.toDouble());
+    if (_prefs.getInt('min_age') == null || _prefs.getInt('max_age') == null) {
+      _ageRange = RangeValues(
+        userData?.minAgeRange == null ? 18 : userData!.minAgeRange!.toDouble(),
+        userData?.maxAgeRange == null ? 30 : userData!.maxAgeRange!.toDouble(),
+      );
       _prefs.setInt('min_age', _ageRange.start.round());
-      _prefs.setInt('max_age',  _ageRange.end.round());
-    } 
-    else {
+      _prefs.setInt('max_age', _ageRange.end.round());
+    } else {
       int? min = _prefs.getInt('min_age');
       int? max = _prefs.getInt('max_age');
       _ageRange = RangeValues(min!.toDouble(), max!.toDouble());
     }
-    
+
     //Language
     String langCode;
-    if(_prefs.getString('language_code') == null) {
-      langCode =  data.language!;
+    if (_prefs.getString('language_code') == null) {
+      langCode = data.language!;
       _locale = Locale(langCode);
       _prefs.setString('language_code', data.language!);
-    }
-    else {
+    } else {
       langCode = _prefs.getString('language_code')!;
       _locale = Locale(langCode);
-
     }
 
     //Notifications
     bool matchPushNotifications;
-    if(_prefs.getBool('match_notifications_enabled') == null) {
+    if (_prefs.getBool('match_notifications_enabled') == null) {
       //Does the os give permission?
       bool osPermission = await checkNotificationPermission();
       _osPermission = osPermission;
       //If os and db return true then enable notifications else keep false
-      if(osPermission && data.isMatchNotificationsOn!) {
+      if (osPermission && data.isMatchNotificationsOn!) {
         matchPushNotifications = true;
         _prefs.setBool('match_notifications_enabled', true);
-      }
-      else {
+      } else {
         matchPushNotifications = false;
         _prefs.setBool('match_notifications_enabled', false);
       }
-    }
-    else {
+    } else {
       _osPermission = await checkNotificationPermission();
-      if(_osPermission) {
-        matchPushNotifications = _prefs.getBool('match_notifications_enabled') ?? false;
-      }
-      else {
+      if (_osPermission) {
+        matchPushNotifications =
+            _prefs.getBool('match_notifications_enabled') ?? false;
+      } else {
         matchPushNotifications = false;
       }
     }
     //Firebase code to give permission for push notifications
-    try{
+    try {
       FirebaseMessaging messaging = FirebaseMessaging.instance;
       NotificationSettings settings = await messaging.getNotificationSettings();
 
-      if(settings.authorizationStatus == AuthorizationStatus.authorized && matchPushNotifications) {
+      if (settings.authorizationStatus == AuthorizationStatus.authorized &&
+          matchPushNotifications) {
         _matchNotificationsEnabled = true;
-      }
-      else {
+      } else {
         _matchNotificationsEnabled = false;
       }
     } catch (e) {
@@ -191,8 +190,10 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
 
     await _prefs.setBool('isDark', isDark);
-    await ApiService.updateUsersSettings(isDarkMode:  isDark, uid: FirebaseAuth.instance.currentUser!.uid);
-    
+    await ApiService.updateUsersSettings(
+      isDarkMode: isDark,
+      uid: FirebaseAuth.instance.currentUser!.uid,
+    );
   }
 
   //Only handles the OS permission
@@ -240,32 +241,58 @@ class SettingsProvider extends ChangeNotifier {
       }
     }
 
-    // Update the specific variable
     _matchNotificationsEnabled = value;
     notifyListeners();
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    await FirebaseFirestore.instance.collection('users').doc(uid).update({
-      'match_notifications': _matchNotificationsEnabled,
-    });
-    
-    // Save to local prefs (optional, good for startup)
     await _prefs.setBool('match_notifications_enabled', value);
 
-    // Sync with Database
-    await ApiService.updateUsersSettings(uid: FirebaseAuth.instance.currentUser!.uid, isMatchNotificationsOn: _matchNotificationsEnabled);
+    //THE SERVER COPIES ARE SYNCED BEHIND THE ANSWER, NOT IN FRONT OF IT.
+    //Both callers - the setup question and the switch in Settings - need to
+    //know what the person chose, which is settled the moment the OS dialog
+    //returns. Making them wait on Firestore and the API as well is how the
+    //Allow button came to spin forever.
+    unawaited(_syncMatchNotifications(value));
     return true;
+  }
+
+  //Where the backend looks before sending a push: the Firestore document
+  //(read alongside the FCM token) and the settings row.
+  //
+  //SET WITH MERGE, NOT UPDATE. update() fails on a document that does not
+  //exist, and for a new account it does not exist yet - MainScreen creates
+  //it with the push token, and somebody in setup has never reached
+  //MainScreen. That failure, unhandled, is what froze the setup screen.
+  //merge creates the document or touches the one field, whichever is needed,
+  //and MainScreen's own write merges into it afterwards.
+  //
+  //NEVER THROWS. A copy that fails to sync costs a push or two until the
+  //next launch writes it again; it must not cost the screen that asked.
+  Future<void> _syncMatchNotifications(bool value) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .set({'match_notifications': value}, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+    try {
+      await ApiService.updateUsersSettings(
+        uid: uid,
+        isMatchNotificationsOn: value,
+      );
+    } catch (_) {}
   }
 
   //Add or remove a gender from the preference
   void addRemovePreferredGender(String gender, {bool saveToDb = true}) {
-    if(_preferredGender.contains(gender)) {
+    if (_preferredGender.contains(gender)) {
       _preferredGender.remove(gender);
-    }
-    else {
+    } else {
       _preferredGender.add(gender);
     }
     notifyListeners();
-    if(saveToDb) {
+    if (saveToDb) {
       _savePreferredGender();
     }
   }
@@ -273,24 +300,28 @@ class SettingsProvider extends ChangeNotifier {
   //Store the gender preference on disk and in the database
   Future<void> _savePreferredGender() async {
     _prefs.setStringList('preferred_gender', _preferredGender.toList());
-    final String joined  = _preferredGender.join(',');
-    await ApiService.updateUserData(uid: FirebaseAuth.instance.currentUser!.uid, preferredGender: joined);
+    final String joined = _preferredGender.join(',');
+    await ApiService.updateUserData(
+      uid: FirebaseAuth.instance.currentUser!.uid,
+      preferredGender: joined,
+    );
   }
 
   //Split range values to save them to disk
   Future<void> saveAgeRange(RangeValues values, {bool saveToDb = true}) async {
     _ageRange = values;
-    if(saveToDb) {
-       _prefs.setInt('min_age', values.start.round());
+    if (saveToDb) {
+      _prefs.setInt('min_age', values.start.round());
       _prefs.setInt('max_age', values.end.round());
       notifyListeners();
-      await ApiService.updateUserData(uid: FirebaseAuth.instance.currentUser!.uid, 
+      await ApiService.updateUserData(
+        uid: FirebaseAuth.instance.currentUser!.uid,
         minAgeRange: values.start.round(),
-        maxAgeRange: values.end.round());
-    } 
-    else {
+        maxAgeRange: values.end.round(),
+      );
+    } else {
       notifyListeners();
-    }    
+    }
   }
 
   //Take a gender that has ALREADY been saved to the backend elsewhere (the
@@ -334,7 +365,10 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
 
     _prefs.setString('language_code', languageCode);
-    await ApiService.updateUsersSettings(uid: FirebaseAuth.instance.currentUser!.uid, language: languageCode);
+    await ApiService.updateUsersSettings(
+      uid: FirebaseAuth.instance.currentUser!.uid,
+      language: languageCode,
+    );
   }
 
   //Clear all prefs for logout
@@ -345,15 +379,18 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   void changeGender(String gender, {bool saveToDb = true}) async {
-    if(gender == "") {
+    if (gender == "") {
       _gender = "";
     } else {
       _gender = gender;
     }
-    if(saveToDb) {
+    if (saveToDb) {
       notifyListeners();
       _prefs.setString('gender', _gender);
-      await ApiService.updateUserData(uid: FirebaseAuth.instance.currentUser!.uid, gender: _gender);
+      await ApiService.updateUserData(
+        uid: FirebaseAuth.instance.currentUser!.uid,
+        gender: _gender,
+      );
     } else {
       notifyListeners();
     }
@@ -363,13 +400,11 @@ class SettingsProvider extends ChangeNotifier {
   Future<bool> checkNotificationPermission() async {
     PermissionStatus status = await Permission.notification.status;
 
-    if(status.isGranted) {
+    if (status.isGranted) {
       return true;
-    }
-    else if(status.isDenied) {
+    } else if (status.isDenied) {
       return false;
-    }
-    else if(status.isPermanentlyDenied) {
+    } else if (status.isPermanentlyDenied) {
       return false;
     }
     return false;
@@ -388,7 +423,3 @@ class SettingsProvider extends ChangeNotifier {
     saveAgeRange(_ageRange);
   }
 }
-
-  
-
-  
