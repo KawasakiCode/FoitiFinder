@@ -142,6 +142,43 @@ void main() {
       expect(groupOnScreen(tester), kGroupTraits);
     });
 
+    testWidgets('and it arrives without sliding back to the list first', (
+      tester,
+    ) async {
+      //THE BUG THIS CATCHES, which is a timing one. The chain pops one editor
+      //and pushes the next, so Next used to play the whole 300ms REVERSE
+      //transition - Hobbies sliding right, the list reappearing - before
+      //Traits slid in. It read as "back, then forward" for something that is
+      //only ever forward.
+      //
+      //A step left via Next now takes zero time to leave, so the next
+      //question is on screen almost at once. Sixty milliseconds in, the old
+      //behaviour was still sliding Hobbies away and had pushed nothing.
+      await pumpRows(tester, chain: true);
+      await openRow(tester, catalogueLabel(en, kGroupHobbies));
+
+      await tester.tap(find.text(en.next));
+      //TWO FRAMES, AND THAT IS THE WHOLE TRANSITION NOW: one for the finished
+      //step to leave, one to build what replaces it. A single
+      //pump(Duration(milliseconds: 60)) does NOT do it, and not for want of
+      //time - pump advances the clock but builds one frame, and this needs
+      //two.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is InterestGroupPage && w.group.title == kGroupTraits,
+        ),
+        findsOneWidget,
+        reason: 'the next question should already be on its way in',
+      );
+      //and the one just finished is not still sliding away behind it
+      expect(find.byType(InterestGroupPage), findsOneWidget);
+
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('Back ends the chain and returns to the list', (tester) async {
       //THE ESCAPE, and the reason the flag exists: this page pops the same
       //result whether it was left by Next or by Back, so without the flag

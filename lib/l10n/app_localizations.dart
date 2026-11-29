@@ -2030,11 +2030,11 @@ abstract class AppLocalizations {
   /// **'Alcohol'**
   String get lblAlcohol;
 
-  /// No description provided for @lblHowOftenDoYouDrink.
+  /// No description provided for @lblDoYouDrink.
   ///
   /// In en, this message translates to:
-  /// **'How often do you drink?'**
-  String get lblHowOftenDoYouDrink;
+  /// **'Do you drink?'**
+  String get lblDoYouDrink;
 
   /// No description provided for @lblSmoking.
   ///
@@ -2042,11 +2042,11 @@ abstract class AppLocalizations {
   /// **'Smoking'**
   String get lblSmoking;
 
-  /// No description provided for @lblHowOftenDoYouSmoke.
+  /// No description provided for @lblDoYouSmoke.
   ///
   /// In en, this message translates to:
-  /// **'How often do you smoke?'**
-  String get lblHowOftenDoYouSmoke;
+  /// **'Do you smoke?'**
+  String get lblDoYouSmoke;
 
   /// No description provided for @lblDatingIntention.
   ///

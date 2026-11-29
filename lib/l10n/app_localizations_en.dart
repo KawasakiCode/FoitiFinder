@@ -995,13 +995,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lblAlcohol => 'Alcohol';
 
   @override
-  String get lblHowOftenDoYouDrink => 'How often do you drink?';
+  String get lblDoYouDrink => 'Do you drink?';
 
   @override
   String get lblSmoking => 'Smoking';
 
   @override
-  String get lblHowOftenDoYouSmoke => 'How often do you smoke?';
+  String get lblDoYouSmoke => 'Do you smoke?';
 
   @override
   String get lblDatingIntention => 'Dating intention';

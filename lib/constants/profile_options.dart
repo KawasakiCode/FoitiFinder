@@ -61,7 +61,7 @@ const List<String> kKidsOptions = [
 const ProfileChoice kChoiceAlcohol = ProfileChoice(
   key: 'alcohol',
   title: 'Alcohol',
-  subtitle: 'How often do you drink?',
+  subtitle: 'Do you drink?',
   mode: ChoiceMode.single,
   options: kFrequencyOptions,
 );
@@ -69,7 +69,7 @@ const ProfileChoice kChoiceAlcohol = ProfileChoice(
 const ProfileChoice kChoiceSmoking = ProfileChoice(
   key: 'smoking',
   title: 'Smoking',
-  subtitle: 'How often do you smoke?',
+  subtitle: 'Do you smoke?',
   mode: ChoiceMode.single,
   options: kFrequencyOptions,
 );

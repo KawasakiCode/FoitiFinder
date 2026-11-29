@@ -1001,13 +1001,13 @@ class AppLocalizationsEl extends AppLocalizations {
   String get lblAlcohol => 'Αλκοόλ';
 
   @override
-  String get lblHowOftenDoYouDrink => 'Πόσο συχνά πίνεις;';
+  String get lblDoYouDrink => 'Πίνεις;';
 
   @override
   String get lblSmoking => 'Κάπνισμα';
 
   @override
-  String get lblHowOftenDoYouSmoke => 'Πόσο συχνά καπνίζεις;';
+  String get lblDoYouSmoke => 'Καπνίζεις;';
 
   @override
   String get lblDatingIntention => 'Πρόθεση γνωριμίας';

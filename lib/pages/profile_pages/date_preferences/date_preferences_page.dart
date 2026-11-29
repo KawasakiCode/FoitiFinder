@@ -26,6 +26,7 @@ import 'package:foitifinder/main_screen.dart';
 import 'package:foitifinder/l10n/catalogue_labels.dart';
 import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/pages/profile_pages/date_preferences/preferred_gender_page.dart';
+import 'package:foitifinder/pages/sign_up_set_up/notifications_page.dart';
 import 'package:foitifinder/pages/profile_pages/languages_page.dart';
 import 'package:foitifinder/pages/profile_pages/shared/choice_dialog.dart';
 import 'package:foitifinder/pages/profile_pages/shared/save_profile_field.dart';
@@ -103,6 +104,28 @@ class _DatePreferencesPageState extends State<DatePreferencesPage> {
 
     if (!mounted) return;
     setState(() => _finishing = false);
+
+    //THE NOTIFICATION QUESTION IS THE LAST THING, and it belongs on THIS run
+    //through setup rather than the next launch. SetupWrapper asks it once
+    //has_finished_set_up is true - but this method replaces the whole stack,
+    //so the wrapper never gets the chance on a first run and the question
+    //surfaced the second time the app was opened.
+    //
+    //ASKED HERE AT THE END, not earlier: one of the two pushes it enables is
+    //how somebody finds out they have a match at all, so the permission has
+    //to be in place before the deck - and asking for it after the profile is
+    //filled in means asking somebody who has already invested something.
+    if (!context.read<SettingsProvider>().hasBeenAskedAboutNotifications) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NotificationsPage(enterAppAsUid: uid),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => MainScreen(uid: uid)),

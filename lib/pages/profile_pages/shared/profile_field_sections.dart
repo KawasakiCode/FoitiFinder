@@ -44,6 +44,50 @@ import 'package:foitifinder/widgets/nav_row.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:provider/provider.dart';
 
+//A CHAIN STEP THAT DOES NOT SLIDE BACKWARDS ON ITS WAY OUT.
+//
+//THE PROBLEM. The chain pops one editor and pushes the next, so pressing Next
+//in Hobbies played the whole back transition - Hobbies sliding right, the list
+//reappearing - and only then slid Traits in. It read as "going back, then
+//forward again" when what happened was "on to the next question".
+//
+//THE FIX IS THE EXIT, NOT THE ENTRANCE. Traits already slides in from the
+//right, which is correct; what was wrong was the 300ms of reverse animation
+//in front of it. So a step leaving via Next takes zero time to leave, and the
+//list is on screen for the single frame between the two. Leaving by Back
+//keeps the normal reverse slide, because that IS going back and should look
+//like it.
+//
+//UNCONDITIONAL, AND NOT FOR WANT OF TRYING. The obvious version asks for
+//zero only while the chain is advancing and keeps the normal slide for Back -
+//and it changes nothing at all, because reverseTransitionDuration is read
+//ONCE, by createAnimationController as the route is pushed, long before any
+//button has been pressed. A getter consulting state set at pop time is never
+//asked again.
+//
+//SO LEAVING A CHAIN STEP BY BACK IS INSTANT TOO. A fair trade: forward is the
+//common case and the one that looked wrong, and snapping back to the list is
+//a reasonable way to leave something you are abandoning.
+class _ChainStepRoute<T> extends MaterialPageRoute<T> {
+  _ChainStepRoute({required super.builder});
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+}
+
+//Push one editor: an ordinary route for a single edit, a chain step when the
+//next question is going to follow it.
+Future<T?> _pushEditor<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  ProfileFieldChain? chain,
+}) => Navigator.push<T>(
+  context,
+  chain == null
+      ? MaterialPageRoute<T>(builder: builder)
+      : _ChainStepRoute<T>(builder: builder),
+);
+
 //the signed-in user, read fresh on every call so a save that has just landed
 //(or just been reverted) is what the rows show
 UserModel _user(BuildContext context) =>
@@ -89,10 +133,7 @@ Future<void> _saveChoice(
 //The bio, which saves itself and pops nothing - so unlike every other
 //editor here there is no result to write afterwards.
 Future<void> _openBio(BuildContext context, {ProfileFieldChain? chain}) =>
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => BioPage(chain: chain)),
-    );
+    _pushEditor<void>(context, (_) => BioPage(chain: chain), chain: chain);
 
 //Open a tag group: Hobbies & interests, or Traits.
 Future<void> _openGroup(
@@ -104,16 +145,15 @@ Future<void> _openGroup(
   final column = kGroupColumns[groupTitle]!;
   final current = _tagsFor(context, groupTitle);
 
-  final result = await Navigator.push<Map<String, List<String>>>(
+  final result = await _pushEditor<Map<String, List<String>>>(
     context,
-    MaterialPageRoute(
-      builder: (_) => InterestGroupPage(
-        group: group,
-        //the database has a flat list; the page wants it per section
-        initialSelections: selectionsFromTags(group, current),
-        chain: chain,
-      ),
+    (_) => InterestGroupPage(
+      group: group,
+      //the database has a flat list; the page wants it per section
+      initialSelections: selectionsFromTags(group, current),
+      chain: chain,
     ),
+    chain: chain,
   );
   if (!context.mounted || result == null) return;
 
@@ -138,15 +178,14 @@ Future<void> _openChoicePage(
   ProfileChoice choice, {
   ProfileFieldChain? chain,
 }) async {
-  final result = await Navigator.push<List<String>>(
+  final result = await _pushEditor<List<String>>(
     context,
-    MaterialPageRoute(
-      builder: (_) => ChoicePage(
-        choice: choice,
-        initialSelected: _user(context).choice(choice.key),
-        chain: chain,
-      ),
+    (_) => ChoicePage(
+      choice: choice,
+      initialSelected: _user(context).choice(choice.key),
+      chain: chain,
     ),
+    chain: chain,
   );
   if (!context.mounted || result == null) return;
   await _saveChoice(context, choice, result);
@@ -183,15 +222,14 @@ Future<void> _openEducation(
   ProfileFieldChain? chain,
 }) async {
   final user = _user(context);
-  final result = await Navigator.push<Map<String, dynamic>>(
+  final result = await _pushEditor<Map<String, dynamic>>(
     context,
-    MaterialPageRoute(
-      builder: (_) => EducationPage(
-        initialMajor: user.major,
-        initialIsCurrentlyStudying: user.isCurrentlyStudying,
-        chain: chain,
-      ),
+    (_) => EducationPage(
+      initialMajor: user.major,
+      initialIsCurrentlyStudying: user.isCurrentlyStudying,
+      chain: chain,
     ),
+    chain: chain,
   );
   if (!context.mounted || result == null) return;
 
@@ -219,15 +257,14 @@ Future<void> _openOccupation(
   ProfileFieldChain? chain,
 }) async {
   final user = _user(context);
-  final result = await Navigator.push<Map<String, dynamic>>(
+  final result = await _pushEditor<Map<String, dynamic>>(
     context,
-    MaterialPageRoute(
-      builder: (_) => OccupationPage(
-        initialJob: user.job,
-        initialVolunteering: user.volunteering,
-        chain: chain,
-      ),
+    (_) => OccupationPage(
+      initialJob: user.job,
+      initialVolunteering: user.volunteering,
+      chain: chain,
     ),
+    chain: chain,
   );
   if (!context.mounted || result == null) return;
 
@@ -257,14 +294,13 @@ Future<void> _openPronouns(
   ProfileFieldChain? chain,
 }) async {
   final current = _user(context).choice(kChoicePronouns.key);
-  final result = await Navigator.push<String>(
+  final result = await _pushEditor<String>(
     context,
-    MaterialPageRoute(
-      builder: (_) => PronounsPage(
-        initialValue: current.isEmpty ? null : current.first,
-        chain: chain,
-      ),
+    (_) => PronounsPage(
+      initialValue: current.isEmpty ? null : current.first,
+      chain: chain,
     ),
+    chain: chain,
   );
   if (!context.mounted || result == null) return;
   await _saveChoice(
@@ -279,11 +315,10 @@ Future<void> _openLanguages(
   ProfileFieldChain? chain,
 }) async {
   final current = _user(context).languagesSpoken;
-  final result = await Navigator.push<List<String>>(
+  final result = await _pushEditor<List<String>>(
     context,
-    MaterialPageRoute(
-      builder: (_) => LanguagesPage(initialSelected: current, chain: chain),
-    ),
+    (_) => LanguagesPage(initialSelected: current, chain: chain),
+    chain: chain,
   );
   if (!context.mounted || result == null || listEquals(result, current)) return;
 
