@@ -2043,4 +2043,17 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get reportSent => 'Η αναφορά στάλθηκε. Σε ευχαριστούμε.';
+
+  @override
+  String get aboutYou => 'Για σένα';
+
+  @override
+  String get setupOptionalHint =>
+      'Όλα είναι προαιρετικά. Μπορείς να τα αλλάξεις αργότερα από το προφίλ σου.';
+
+  @override
+  String get continueLabel => 'Συνέχεια';
+
+  @override
+  String get skip => 'Παράλειψη';
 }

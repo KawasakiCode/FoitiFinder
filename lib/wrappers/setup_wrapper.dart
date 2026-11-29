@@ -157,7 +157,17 @@ class _SetupWrapperState extends State<SetupWrapper> {
     if (currentUser == null) {
       return const LoginPage();
     }
-    //Onboarding order: email verified -> instagram -> photos -> profile setup.
+    //Onboarding order: email verified -> instagram -> photos -> profile
+    //basics -> the rest of the profile -> date preferences.
+    //
+    //THIS WRAPPER ONLY GETS THEM AS FAR AS SetUpPage. The last three screens
+    //are a pushed chain (SetUpPage -> SetupProfileDetails ->
+    //DatePreferencesPage), because this state holds `currentUser` in a field
+    //read once in _loadData rather than watching ProfileProvider - so a flag
+    //written by one of those screens would not rebuild this. The chain's last
+    //screen is what writes has_finished_set_up, which is why closing the app
+    //part way through it comes back to SetUpPage with the answers already
+    //given still saved: every row on those two screens writes itself.
     //
     //EVERY LAUNCH COMES THROUGH HERE, so an unfinished step is not something
     //the user can walk away from: closing the app during setup and reopening

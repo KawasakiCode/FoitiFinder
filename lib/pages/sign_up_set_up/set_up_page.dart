@@ -10,7 +10,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/main_screen.dart';
+import 'package:foitifinder/pages/sign_up_set_up/profile_details_page.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/utils/age.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
@@ -69,10 +69,7 @@ class _SetUpPageState extends State<SetUpPage> {
       context,
       listen: false,
     ).currentUser!;
-    final settings = Provider.of<SettingsProvider>(  
-      context, 
-      listen: false,
-    );
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
 
     String? newBio;
     DateTime? newBirthday;
@@ -90,12 +87,21 @@ class _SetUpPageState extends State<SetUpPage> {
       _isLoading = true;
     });
 
+    //NO has_finished_set_up HERE ANY MORE. It is set by the LAST screen of
+    //the flow (date preferences), because it is what SetupWrapper reads to
+    //decide the flow is over - setting it here would have let somebody who
+    //closed the app on one of the two following screens come back to the
+    //deck having never been asked those questions.
+    //
+    //IT ALSO FIXES A SILENT HOLE. The flag used to ride along on this
+    //request, which only ran `if (newBio != null || newBirthday != null)` -
+    //so confirming without touching either field set nothing, and the next
+    //launch put the user back in setup with no way to tell why.
     if (newBio != null || newBirthday != null) {
       await ApiService.updateUserData(
         uid: user.uid,
         bio: newBio,
         birthday: newBirthday,
-        hasFinishedSetUp: true,
       );
     }
 
@@ -105,30 +111,32 @@ class _SetUpPageState extends State<SetUpPage> {
     setState(() {
       _isLoading = false;
     });
-  
+
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
+    _openNextStep();
+  }
+
+  //ON TO THE REST OF THE PROFILE, not into the app. Pushed rather than
+  //replacing the stack, so the back arrow on the next screen returns here
+  //with the bio and birthday still filled in.
+  void _openNextStep() {
+    Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => MainScreen(uid: user.uid)),
-      (route) => false,
+      MaterialPageRoute(builder: (_) => const SetupProfileDetails()),
     );
   }
 
   void skipSetUp() async {
-    final settings = Provider.of<SettingsProvider>(  
-      context,
-      listen: false,
-    );
-    final user = Provider.of<ProfileProvider>(
-      context,
-      listen: false,
-    ).currentUser!;
+    final settings = Provider.of<SettingsProvider>(context, listen: false);
 
     setState(() {
       _isLoading = true;
     });
     try {
-      await ApiService.updateUserData(uid: user.uid, hasFinishedSetUp: true);
+      //SKIPS THIS SCREEN, NOT THE WHOLE FLOW. It used to end setup outright,
+      //which was defensible when this was the only screen in it and is not
+      //now that the profile questions and the date preferences come after -
+      //skipping a bio should not also decline to ask about hobbies.
       await settings.clearSkipOnSetUp();
 
       if (!mounted) return;
@@ -137,11 +145,7 @@ class _SetUpPageState extends State<SetUpPage> {
       });
 
       if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => MainScreen(uid: user.uid)),
-        (route) => false,
-      );
+      _openNextStep();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -166,7 +170,7 @@ class _SetUpPageState extends State<SetUpPage> {
             SpringPress(
               child: TextButton(
                 onPressed: () => skipSetUp(),
-                child: const Text("Skip"),
+                child: Text(text.skip),
               ),
             ),
             const SizedBox(width: 8),
@@ -213,71 +217,6 @@ class _SetUpPageState extends State<SetUpPage> {
                       controller: _bioController,
                       decoration: InputDecoration(labelText: "Bio"),
                     ),
-                  ),
-                  //Interests
-                  SectionHeader(text.interests),
-                  CardGroup(
-                    dividers: true,
-                    children: [
-                      CheckRow(
-                        label: text.men,
-                        selected: settings.preferredGender.contains("Men"),
-                        onTap: () => settings.addRemovePreferredGender(
-                          "Men",
-                          saveToDb: false,
-                        ),
-                      ),
-                      CheckRow(
-                        label: text.women,
-                        selected: settings.preferredGender.contains("Women"),
-                        onTap: () => settings.addRemovePreferredGender(
-                          "Women",
-                          saveToDb: false,
-                        ),
-                      ),
-                      CheckRow(
-                        label: text.everybody,
-                        selected: settings.preferredGender.contains("Everyone"),
-                        onTap: () => settings.addRemovePreferredGender(
-                          "Everyone",
-                          saveToDb: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  //Age range
-                  CardGroup(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  text.ageRange,
-                                  style: Theme.of(context).textTheme.titleMedium,
-                                ),
-                                Text(
-                                  '${settings.ageRange.start.toInt()} - ${settings.ageRange.end.toInt()}',
-                                  style: mutedText(context),
-                                ),
-                              ],
-                            ),
-                            RangeSlider(
-                              values: settings.ageRange,
-                              min: 18,
-                              max: 100,
-                              divisions: 82,
-                              onChanged: (v) =>
-                                  settings.saveAgeRange(v, saveToDb: false),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
                   ),
                   //Gender
                   SectionHeader(text.addGender),

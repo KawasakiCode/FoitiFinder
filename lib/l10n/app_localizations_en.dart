@@ -2033,4 +2033,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reportSent => 'Report sent. Thank you.';
+
+  @override
+  String get aboutYou => 'About you';
+
+  @override
+  String get setupOptionalHint =>
+      'All of this is optional. You can change any of it later from your profile.';
+
+  @override
+  String get continueLabel => 'Continue';
+
+  @override
+  String get skip => 'Skip';
 }

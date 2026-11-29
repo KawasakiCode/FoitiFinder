@@ -22,6 +22,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:foitifinder/constants/profile_options.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
+import 'package:foitifinder/main_screen.dart';
 import 'package:foitifinder/l10n/catalogue_labels.dart';
 import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/pages/profile_pages/date_preferences/preferred_gender_page.dart';
@@ -31,13 +32,22 @@ import 'package:foitifinder/pages/profile_pages/shared/save_profile_field.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
+import 'package:foitifinder/widgets/loading_overlay.dart';
 import 'package:foitifinder/widgets/nav_row.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:foitifinder/widgets/pressable.dart';
+import 'package:foitifinder/widgets/primary_button.dart';
 import 'package:provider/provider.dart';
 
 class DatePreferencesPage extends StatefulWidget {
-  const DatePreferencesPage({super.key});
+  //TRUE ONLY WHEN THIS IS THE LAST SCREEN OF SETUP, where it is reached from
+  //SetupProfileDetails rather than from the profile page. It adds the line
+  //saying nothing here is required and the button that ends setup; everything
+  //else on the screen is identical, which is the point of reusing the page
+  //instead of writing a second one that would drift.
+  final bool isLastSetupStep;
+
+  const DatePreferencesPage({super.key, this.isLastSetupStep = false});
 
   @override
   State<DatePreferencesPage> createState() => _DatePreferencesPageState();
@@ -60,6 +70,45 @@ class _DatePreferencesPageState extends State<DatePreferencesPage> {
 
   UserModel get _user =>
       Provider.of<ProfileProvider>(context, listen: false).currentUser!;
+
+  //true while the one request that ends setup is in flight
+  bool _finishing = false;
+
+  //THE ONLY WRITE ON THIS SCREEN THAT IS NOT FIRE AND FORGET. Every row here
+  //saves itself as it is answered, so there is nothing to flush - but
+  //has_finished_set_up is what SetupWrapper reads to stop showing the setup
+  //flow, and getting it wrong means a user who completed setup is asked to do
+  //it again on the next launch.
+  //
+  //SO A FAILURE KEEPS THEM HERE rather than letting them through. Entering the
+  //app on a failed write looks like it worked and comes back as a mystery on
+  //the next cold start; a snackbar and a button that can be pressed again is
+  //the honest version.
+  Future<void> _finishSetUp() async {
+    final uid = _user.uid;
+    final messenger = ScaffoldMessenger.of(context);
+    final errorMessage = text.errorOccured;
+
+    setState(() => _finishing = true);
+    try {
+      await ApiService.updateUserData(uid: uid, hasFinishedSetUp: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _finishing = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text(errorMessage), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _finishing = false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => MainScreen(uid: uid)),
+      (route) => false,
+    );
+  }
 
   //A handle at either end of the slider is stored as null, "no limit", so
   //someone at 225cm is not filtered out by a slider that stops at 220.
@@ -183,156 +232,187 @@ class _DatePreferencesPageState extends State<DatePreferencesPage> {
 
     return GlassScaffold(
       appBar: PageAppBar(title: text.datePreferences),
-      body: GlassScroll(
-        slivers: [
-          SliverStagger(
-            padding: EdgeInsets.zero,
-            children: [
-              //Discovery Settings (Interests)
-              SectionHeader(text.discovery),
-              CardGroup(
-                children: [
-                  SpringPress(
-                    child: Pressable(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => InterestPage()),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            //shrinks so the arrow always fits: the Greek
-                            //empty-state text is long enough to overflow
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    text.interests,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    settings.preferredGender.isEmpty
-                                        ? text.emptyInterests
-                                        : displayInterests,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: mutedText(context),
-                                  ),
-                                ],
-                              ),
+      body: LoadingOverlay(
+        isLoading: _finishing,
+        child: GlassScroll(
+          slivers: [
+            SliverStagger(
+              padding: EdgeInsets.zero,
+              children: [
+                //The same line the previous setup step opens with: these filters
+                //all have workable defaults, and somebody who changes none of
+                //them still gets a usable deck.
+                if (widget.isLastSetupStep)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Text(
+                      text.setupOptionalHint,
+                      style: mutedText(context),
+                    ),
+                  ),
+                //Discovery Settings (Interests)
+                SectionHeader(text.discovery),
+                CardGroup(
+                  children: [
+                    SpringPress(
+                      child: Pressable(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => InterestPage(),
                             ),
-                            const SizedBox(width: 16),
-                            Icon(Icons.chevron_right, color: mutedInk(context)),
-                          ],
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              //shrinks so the arrow always fits: the Greek
+                              //empty-state text is long enough to overflow
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      text.interests,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      settings.preferredGender.isEmpty
+                                          ? text.emptyInterests
+                                          : displayInterests,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: mutedText(context),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Icon(
+                                Icons.chevron_right,
+                                color: mutedInk(context),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              //The two ranges share ONE card, divided like the habits rows
-              //below: they are the same kind of setting answered the same way,
-              //and two separate cards made them look unrelated.
-              CardGroup(
-                dividers: true,
-                children: [
-                  _RangeRow(
-                    label: text.ageRange,
-                    valueLabel:
-                        '${ageRange.start.toInt()} - ${ageRange.end.toInt()}',
-                    slider: RangeSlider(
-                      values: ageRange,
-                      min: 18,
-                      max: 100,
-                      divisions: 82,
-                      onChanged: (v) => setState(() => _ageDrag = v),
-                      onChangeEnd: (v) {
-                        setState(() => _ageDrag = null);
-                        settings.saveAgeRange(v);
-                      },
+                  ],
+                ),
+                const SizedBox(height: 16),
+                //The two ranges share ONE card, divided like the habits rows
+                //below: they are the same kind of setting answered the same way,
+                //and two separate cards made them look unrelated.
+                CardGroup(
+                  dividers: true,
+                  children: [
+                    _RangeRow(
+                      label: text.ageRange,
+                      valueLabel:
+                          '${ageRange.start.toInt()} - ${ageRange.end.toInt()}',
+                      slider: RangeSlider(
+                        values: ageRange,
+                        min: 18,
+                        max: 100,
+                        divisions: 82,
+                        onChanged: (v) => setState(() => _ageDrag = v),
+                        onChangeEnd: (v) {
+                          setState(() => _ageDrag = null);
+                          settings.saveAgeRange(v);
+                        },
+                      ),
                     ),
-                  ),
-                  _RangeRow(
-                    label: text.heightRange,
-                    valueLabel: _heightLabel(heightRange),
-                    slider: RangeSlider(
-                      values: heightRange,
-                      min: _minHeightCm,
-                      max: _maxHeightCm,
-                      //one step per centimetre
-                      divisions: (_maxHeightCm - _minHeightCm).round(),
-                      onChanged: (v) => setState(() => _heightDrag = v),
-                      onChangeEnd: _saveHeightRange,
+                    _RangeRow(
+                      label: text.heightRange,
+                      valueLabel: _heightLabel(heightRange),
+                      slider: RangeSlider(
+                        values: heightRange,
+                        min: _minHeightCm,
+                        max: _maxHeightCm,
+                        //one step per centimetre
+                        divisions: (_maxHeightCm - _minHeightCm).round(),
+                        onChanged: (v) => setState(() => _heightDrag = v),
+                        onChangeEnd: _saveHeightRange,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 16),
 
-              //Languages, in the discovery block: like the two ranges above it
-              //decides WHO is shown, not what they are like.
-              CardGroup(
-                children: [
-                  NavRow(
-                    label: text.languagesSpoken,
-                    trailing: _user.preferredLanguages.isEmpty
-                        ? ''
-                        : '${_user.preferredLanguages.length}',
-                    onTap: _openPreferredLanguages,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              //Place of residence: a plain yes/no for now. Without coordinates
-              //there is no distance to set, only "my prefecture" or not - see
-              //constants/greek_prefectures.dart.
-              CardGroup(
-                children: [
-                  SwitchRow(
-                    label: text.showOutsideResidence,
-                    value: _user.showOutsideResidence,
-                    onChanged: _saveShowOutsideResidence,
-                  ),
-                ],
-              ),
-
-              //Their habits: alcohol and smoking, asked as "what do you want?"
-              SectionHeader(text.sectionTheirHabits),
-              CardGroup(
-                dividers: true,
-                children: [
-                  for (final choice in const [kPrefAlcohol, kPrefSmoking])
+                //Languages, in the discovery block: like the two ranges above it
+                //decides WHO is shown, not what they are like.
+                CardGroup(
+                  children: [
                     NavRow(
-                      label: catalogueLabel(text, choice.title),
-                      trailing: _choiceSummary(choice),
-                      onTap: () => _openChoiceDialog(choice),
+                      label: text.languagesSpoken,
+                      trailing: _user.preferredLanguages.isEmpty
+                          ? ''
+                          : '${_user.preferredLanguages.length}',
+                      onTap: _openPreferredLanguages,
                     ),
-                ],
-              ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                //Place of residence: a plain yes/no for now. Without coordinates
+                //there is no distance to set, only "my prefecture" or not - see
+                //constants/greek_prefectures.dart.
+                CardGroup(
+                  children: [
+                    SwitchRow(
+                      label: text.showOutsideResidence,
+                      value: _user.showOutsideResidence,
+                      onChanged: _saveShowOutsideResidence,
+                    ),
+                  ],
+                ),
 
-              //What they want: dating intention and kids
-              SectionHeader(text.sectionWhatTheyWant),
-              CardGroup(
-                dividers: true,
-                children: [
-                  for (final choice in const [kPrefDatingIntention, kPrefKids])
-                    NavRow(
-                      label: catalogueLabel(text, choice.title),
-                      trailing: _choiceSummary(choice),
-                      onTap: () => _openChoiceDialog(choice),
+                //Their habits: alcohol and smoking, asked as "what do you want?"
+                SectionHeader(text.sectionTheirHabits),
+                CardGroup(
+                  dividers: true,
+                  children: [
+                    for (final choice in const [kPrefAlcohol, kPrefSmoking])
+                      NavRow(
+                        label: catalogueLabel(text, choice.title),
+                        trailing: _choiceSummary(choice),
+                        onTap: () => _openChoiceDialog(choice),
+                      ),
+                  ],
+                ),
+
+                //What they want: dating intention and kids
+                SectionHeader(text.sectionWhatTheyWant),
+                CardGroup(
+                  dividers: true,
+                  children: [
+                    for (final choice in const [
+                      kPrefDatingIntention,
+                      kPrefKids,
+                    ])
+                      NavRow(
+                        label: catalogueLabel(text, choice.title),
+                        trailing: _choiceSummary(choice),
+                        onTap: () => _openChoiceDialog(choice),
+                      ),
+                  ],
+                ),
+
+                if (widget.isLastSetupStep)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+                    child: PrimaryButton(
+                      label: text.continueLabel,
+                      onPressed: _finishSetUp,
                     ),
-                ],
-              ),
-            ],
-          ),
-        ],
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

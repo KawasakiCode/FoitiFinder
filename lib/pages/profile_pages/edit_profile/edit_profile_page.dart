@@ -11,32 +11,19 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:foitifinder/constants/interest_catalogue.dart';
-import 'package:foitifinder/constants/profile_options.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/l10n/catalogue_labels.dart';
-import 'package:foitifinder/pages/profile_pages/education_page.dart';
-import 'package:foitifinder/pages/profile_pages/languages_page.dart';
-import 'package:foitifinder/pages/profile_pages/occupation_page.dart';
-import 'package:foitifinder/pages/profile_pages/pronouns_page.dart';
-import 'package:foitifinder/pages/profile_pages/shared/choice_dialog.dart';
-import 'package:foitifinder/pages/profile_pages/shared/choice_page.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_sections.dart';
 import 'package:foitifinder/pages/profile_pages/shared/profile_tabs.dart';
-import 'package:foitifinder/pages/profile_pages/shared/save_profile_field.dart';
 import 'package:foitifinder/pages/profile_pages/view_profile/view_profile_body.dart';
-import 'package:foitifinder/pages/profile_pages/edit_profile/personality/bio_page.dart';
 import 'package:foitifinder/pages/profile_pages/edit_profile/photo_detail_page.dart';
 import 'package:foitifinder/pages/profile_pages/edit_profile/photo_stories_page.dart';
-import 'package:foitifinder/pages/profile_pages/edit_profile/personality/interest_group_page.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/widgets/nav_row.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:foitifinder/widgets/photo_card.dart';
 import 'package:foitifinder/models/photos_model.dart';
-import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/widgets/loading_overlay.dart';
@@ -99,142 +86,6 @@ class _EditProfileState extends State<EditProfile> {
   //OUTSIDE it, so switching slides the body and nothing else.
   final PageController _pages = PageController();
   static const Duration _tabSlide = AppMotion.slow;
-
-  //the signed-in user, read fresh each time so a save that just landed (or
-  //was reverted) is what the rows show
-  UserModel get _user =>
-      Provider.of<ProfileProvider>(context, listen: false).currentUser!;
-
-  List<String> _tagsFor(String groupTitle) =>
-      kGroupColumns[groupTitle] == 'trait_tags'
-      ? _user.traitTags
-      : _user.interestTags;
-
-  int _pickCount(String groupTitle) => _tagsFor(groupTitle).length;
-
-  //what a row shows on the right: the answer itself when there is one, a count
-  //when there are several, nothing when empty
-  String _choiceSummary(ProfileChoice choice) {
-    final picks = _user.choice(choice.key);
-    if (picks.isEmpty) return '';
-    if (picks.length == 1) return catalogueLabel(text, picks.first);
-    return '${picks.length}';
-  }
-
-  //Save one choice answer. Skipped when nothing changed, so opening a dialog
-  //and closing it again never reaches the backend.
-  Future<void> _saveChoice(ProfileChoice choice, List<String> picks) async {
-    if (listEquals(picks, _user.choice(choice.key))) return;
-    await saveProfileField<List<String>>(
-      context,
-      read: (u) => u.choice(choice.key),
-      write: (u, value) => u.withChoice(choice.key, value),
-      value: picks,
-      send: (_) =>
-          ApiService.patchUser({choice.key: choiceToJson(choice, picks)}),
-    );
-  }
-
-  //Education and Occupation pop a map of column -> value, which is already a
-  //PATCH body. Saved as one request so the page's fields land together.
-  //
-  //The empty strings matter: '' is how a cleared free-text field is sent, and
-  //the backend turns it back into NULL. A null would be dropped as "unchanged".
-  Future<void> _openEducation() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EducationPage(
-          initialMajor: _user.major,
-          initialIsCurrentlyStudying: _user.isCurrentlyStudying,
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-
-    final major = result['major'] as String;
-    final studying = result['is_currently_studying'] as bool;
-    if (major == (_user.major ?? '') &&
-        studying == (_user.isCurrentlyStudying ?? false)) {
-      return;
-    }
-
-    await saveProfileField<UserModel>(
-      context,
-      read: (u) => u,
-      write: (u, _) => u.copyWith(
-        major: () => major.isEmpty ? null : major,
-        isCurrentlyStudying: () => studying,
-      ),
-      value: _user,
-      send: (_) => ApiService.patchUser(result),
-    );
-  }
-
-  Future<void> _openOccupation() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OccupationPage(
-          initialJob: _user.job,
-          initialVolunteering: _user.volunteering,
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-
-    final job = result['job'] as String;
-    final volunteering = result['volunteering'] as String;
-    if (job == (_user.job ?? '') &&
-        volunteering == (_user.volunteering ?? '')) {
-      return;
-    }
-
-    await saveProfileField<UserModel>(
-      context,
-      read: (u) => u,
-      write: (u, _) => u.copyWith(
-        job: () => job.isEmpty ? null : job,
-        volunteering: () => volunteering.isEmpty ? null : volunteering,
-      ),
-      value: _user,
-      send: (_) => ApiService.patchUser(result),
-    );
-  }
-
-  //Pronouns are one column holding either a picked option or the user's own
-  //wording, so this goes through the same path as every other single answer.
-  Future<void> _openPronouns() async {
-    final current = _user.choice(kChoicePronouns.key);
-    final result = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            PronounsPage(initialValue: current.isEmpty ? null : current.first),
-      ),
-    );
-    if (!mounted || result == null) return;
-    await _saveChoice(kChoicePronouns, result.isEmpty ? const [] : [result]);
-  }
-
-  Future<void> _openLanguages() async {
-    final current = _user.languagesSpoken;
-    final result = await Navigator.push<List<String>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => LanguagesPage(initialSelected: current),
-      ),
-    );
-    if (!mounted || result == null || listEquals(result, current)) return;
-
-    await saveProfileField<List<String>>(
-      context,
-      read: (u) => u.languagesSpoken,
-      write: (u, value) => u.copyWith(languagesSpoken: value),
-      value: result,
-      send: (_) => ApiService.patchUser({'languages_spoken': result}),
-    );
-  }
 
   //Stories attach to photos that must already exist in the backend, so flush
   //any unsaved photo changes first. Opening the page with a photo the server
@@ -321,73 +172,6 @@ class _EditProfileState extends State<EditProfile> {
 
   void _push(Widget page) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-  }
-
-  //Open a tag group (Hobbies & interests, Traits), or the page that stands in
-  //for the groups with no mechanic yet.
-  Future<void> _openGroup(String groupTitle) async {
-    final group = interestGroupByTitle(groupTitle);
-
-    if (groupTitle == kGroupBio) {
-      _push(const BioPage());
-      return;
-    }
-    final column = kGroupColumns[groupTitle]!;
-    final current = _tagsFor(groupTitle);
-
-    final result = await Navigator.push<Map<String, List<String>>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => InterestGroupPage(
-          group: group,
-          //the database has a flat list; the page wants it per section
-          initialSelections: selectionsFromTags(group, current),
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-
-    final tags = tagsFromSelections(group, result);
-    if (listEquals(tags, current)) return;
-
-    await saveProfileField<List<String>>(
-      context,
-      read: (u) => column == 'trait_tags' ? u.traitTags : u.interestTags,
-      write: (u, value) => column == 'trait_tags'
-          ? u.copyWith(traitTags: value)
-          : u.copyWith(interestTags: value),
-      value: tags,
-      send: (_) => ApiService.patchUser({column: tags}),
-    );
-  }
-
-  //Long lists (religion, political view) get a full page; a dialog would
-  //scroll and feel worse than a push.
-  Future<void> _openChoicePage(ProfileChoice choice) async {
-    final result = await Navigator.push<List<String>>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChoicePage(
-          choice: choice,
-          initialSelected: _user.choice(choice.key),
-        ),
-      ),
-    );
-    if (!mounted || result == null) return;
-    await _saveChoice(choice, result);
-  }
-
-  //Short lists (alcohol, smoking, dating intention, kids) answer in one tap,
-  //so they open a dialog instead of pushing a whole screen.
-  Future<void> _openChoiceDialog(ProfileChoice choice) async {
-    final result = await showChoiceDialog(
-      context,
-      choice: choice,
-      initialSelected: _user.choice(choice.key),
-    );
-    //null means dismissed - leave the answer alone. An empty list means cleared.
-    if (!mounted || result == null) return;
-    await _saveChoice(choice, result);
   }
 
   @override
@@ -680,143 +464,7 @@ class _EditProfileState extends State<EditProfile> {
                             ],
                           ),
 
-                          //======================= MY PERSONALITY =======================
-                          SectionHeader(text.sectionMyPersonality),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              for (final title in const [
-                                kGroupHobbies,
-                                kGroupTraits,
-                              ])
-                                NavRow(
-                                  label: catalogueLabel(text, title),
-                                  trailing: _pickCount(title) == 0
-                                      ? ''
-                                      : '${_pickCount(title)}',
-                                  onTap: () => _openGroup(title),
-                                ),
-                              //Bio saves itself on its own page, so there is nothing
-                              //to summarise on the row
-                              NavRow(
-                                label: catalogueLabel(text, kGroupBio),
-                                onTap: () => _openGroup(kGroupBio),
-                              ),
-                            ],
-                          ),
-
-                          //=================== MY BELIEFS AND VALUES ===================
-                          SectionHeader(text.sectionMyBeliefs),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              for (final choice in const [
-                                kChoiceReligion,
-                                kChoicePoliticalView,
-                              ])
-                                NavRow(
-                                  label: catalogueLabel(text, choice.title),
-                                  trailing: _choiceSummary(choice),
-                                  //16 and 18 options: too many for a dialog
-                                  onTap: () => _openChoicePage(choice),
-                                ),
-                            ],
-                          ),
-
-                          //========================= MY HABITS =========================
-                          SectionHeader(text.sectionMyHabits),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              for (final choice in const [
-                                kChoiceAlcohol,
-                                kChoiceSmoking,
-                              ])
-                                NavRow(
-                                  label: catalogueLabel(text, choice.title),
-                                  trailing: _choiceSummary(choice),
-                                  onTap: () => _openChoiceDialog(choice),
-                                ),
-                            ],
-                          ),
-
-                          //=============== WHAT I WANT IN MY RELATIONSHIPS ==============
-                          SectionHeader(text.sectionMyRelationships),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              for (final choice in const [
-                                kChoiceDatingIntention,
-                                kChoiceKids,
-                              ])
-                                NavRow(
-                                  label: catalogueLabel(text, choice.title),
-                                  trailing: _choiceSummary(choice),
-                                  onTap: () => _openChoiceDialog(choice),
-                                ),
-                            ],
-                          ),
-
-                          //======================= MY BACKGROUND =======================
-                          SectionHeader(text.sectionMyBackground),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              //EducationPage and OccupationPage are built and
-                              //working; swapping either stub for the real page
-                              //is a one-line change.
-                              //
-                              //Location is NOT here: where the user lives is one
-                              //value, so it gets one home, and that home is the
-                              //Place of residence row in Account Settings.
-                              NavRow(
-                                label: text.education,
-                                trailing: _user.major ?? '',
-                                onTap: _openEducation,
-                              ),
-                              NavRow(
-                                label: text.occupation,
-                                trailing: _user.job ?? '',
-                                onTap: _openOccupation,
-                              ),
-                            ],
-                          ),
-
-                          //========================== WHO I AM ==========================
-                          SectionHeader(text.sectionWhoIAm),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              NavRow(
-                                label: catalogueLabel(
-                                  text,
-                                  kChoicePronouns.title,
-                                ),
-                                trailing: _choiceSummary(kChoicePronouns),
-                                onTap: _openPronouns,
-                              ),
-                              //one answer, five options: a dialog like the
-                              //habits rather than a whole page
-                              NavRow(
-                                label: catalogueLabel(
-                                  text,
-                                  kChoiceSexualOrientation.title,
-                                ),
-                                trailing: _choiceSummary(
-                                  kChoiceSexualOrientation,
-                                ),
-                                onTap: () =>
-                                    _openChoiceDialog(kChoiceSexualOrientation),
-                              ),
-                              NavRow(
-                                label: text.languagesSpoken,
-                                trailing: _user.languagesSpoken.isEmpty
-                                    ? ''
-                                    : '${_user.languagesSpoken.length}',
-                                onTap: _openLanguages,
-                              ),
-                            ],
-                          ),
+                          ...profileFieldSections(context),
 
                           const SizedBox(height: 32),
                         ],

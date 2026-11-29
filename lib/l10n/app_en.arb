@@ -793,5 +793,9 @@
   "reportDetailsHelp": "Add as much detail as you can — what you saw, and where. This is read by a person, and it is what makes a report possible to act on. It stays anonymous and confidential.",
   "reportDetailsHint": "What happened?",
   "reportSubmit": "Submit report",
-  "reportSent": "Report sent. Thank you."
+  "reportSent": "Report sent. Thank you.",
+  "aboutYou": "About you",
+  "setupOptionalHint": "All of this is optional. You can change any of it later from your profile.",
+  "continueLabel": "Continue",
+  "skip": "Skip"
 }

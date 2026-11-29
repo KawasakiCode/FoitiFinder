@@ -3967,6 +3967,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Report sent. Thank you.'**
   String get reportSent;
+
+  /// No description provided for @aboutYou.
+  ///
+  /// In en, this message translates to:
+  /// **'About you'**
+  String get aboutYou;
+
+  /// No description provided for @setupOptionalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'All of this is optional. You can change any of it later from your profile.'**
+  String get setupOptionalHint;
+
+  /// No description provided for @continueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueLabel;
+
+  /// No description provided for @skip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skip;
 }
 
 class _AppLocalizationsDelegate
