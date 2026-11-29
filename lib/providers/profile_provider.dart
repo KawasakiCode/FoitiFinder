@@ -272,6 +272,8 @@ class ProfileProvider extends ChangeNotifier {
     String? gender,
     bool? hasFinishedSetUp,
     bool? hasPhotos,
+    bool? setupDetailsDone,
+    List<String>? photoUrls,
   }) async {
     if(currentUser == null)return;
 
@@ -288,6 +290,8 @@ class ProfileProvider extends ChangeNotifier {
       gender: gender == null ? null : () => gender,
       hasFinishedSetUp: hasFinishedSetUp,
       hasPhotos: hasPhotos,
+      setupDetailsDone: setupDetailsDone,
+      photoUrls: photoUrls == null ? null : List.unmodifiable(photoUrls),
     );
 
     notifyListeners();

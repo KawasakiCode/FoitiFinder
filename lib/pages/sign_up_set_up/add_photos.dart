@@ -7,8 +7,10 @@
 import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:foitifinder/providers/profile_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:foitifinder/wrappers/setup_steps.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/pages/sign_up_set_up/set_up_page.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/services/photo_upload.dart';
 import 'package:foitifinder/widgets/photo_card.dart';
@@ -139,11 +141,18 @@ class _AddPhotos extends State<AddPhotos> {
       //every deck as a blank card.
 
       //ONLY REACHED WHEN EVERY PHOTO IS SAFELY STORED AND RECORDED.
-      if (mounted) {
-        Navigator.of(
-          context,
-        ).pushReplacement(MaterialPageRoute(builder: (_) => const SetUpPage()));
-      }
+      if (!mounted) return;
+
+      //THE CACHE TOO, NOT ONLY THE SERVER - this is the line that was
+      //missing. The sync set has_photos on the backend, but the profile on
+      //disk still said "no photos", and SetupWrapper reads the disk on
+      //launch: quit any time after this screen and the next launch asked for
+      //photos again, with the photos already uploaded.
+      context.read<ProfileProvider>().updateLocalUser(
+        hasPhotos: true,
+        photoUrls: photoUrls,
+      );
+      continueSetup(context);
     } catch (e) {
       setState(() {
         _isLoading = false;

@@ -26,8 +26,8 @@
 //prompt later. 'Not now' therefore never triggers the OS dialog at all.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/wrappers/setup_steps.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/main_screen.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/widgets/polish.dart';
@@ -35,19 +35,7 @@ import 'package:foitifinder/widgets/primary_button.dart';
 import 'package:provider/provider.dart';
 
 class NotificationsPage extends StatefulWidget {
-  /// Set when this page was PUSHED as the last step of a first run-through
-  /// rather than rendered by SetupWrapper.
-  ///
-  /// WHY IT HAS TO EXIST. Answering writes a flag and relies on SetupWrapper
-  /// rebuilding this screen away into the deck - which works on every launch
-  /// after the first, when the wrapper is what put the page there. It does not
-  /// work during the run that finishes setup: that path replaces the whole
-  /// stack with MainScreen, so the wrapper is gone and nothing is listening.
-  /// Which is exactly how this question ended up being asked on the SECOND
-  /// launch of a brand-new account and not the first.
-  final String? enterAppAsUid;
-
-  const NotificationsPage({super.key, this.enterAppAsUid});
+  const NotificationsPage({super.key});
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
@@ -67,35 +55,42 @@ class _NotificationsPageState extends State<NotificationsPage> {
     setState(() => _busy = true);
 
     final settings = context.read<SettingsProvider>();
-    if (allow) {
-      //the real OS dialog, reached only from the positive button
-      await settings.toggleMatchNotifications(true);
+    try {
+      if (allow) {
+        //THE OS DIALOG, and the only thing on this screen worth waiting for:
+        //it is the person's own answer. The server copies of the setting are
+        //synced behind it (see toggleMatchNotifications), so a slow network
+        //can no longer keep this button spinning.
+        await settings.toggleMatchNotifications(true);
+      }
+    } catch (_) {
+      //WHAT USED TO HANG THE SCREEN. Allow wrote to a Firestore document
+      //that does not exist yet for a new account - MainScreen creates it,
+      //and nobody in setup has reached MainScreen - and the failure
+      //escaped. Nothing caught it, so _busy stayed true and the spinner
+      //never stopped, and the flag below was never written either: the
+      //question would have been asked again on the next launch.
+      //
+      //A failure here is about the server copy, not the answer. The
+      //permission the person just granted stands; the switch in Settings
+      //can sync it later.
     }
+
     //NO else BRANCH WRITING false. The stored setting already defaults off,
     //and turning it explicitly off here would be recorded as a preference
     //the user never stated - they declined a prompt, which is not the same
     //as asking for silence forever.
+    //
+    //WRITTEN WHATEVER HAPPENED ABOVE, because either answer ends the
+    //question and a crash in the sync must not make it come back.
     await settings.markNotificationsAsked();
 
-    //PUSHED RATHER THAN RENDERED BY THE WRAPPER: nothing above this page is
-    //listening for the flag, so it has to open the app itself.
-    final uid = widget.enterAppAsUid;
-    if (uid != null) {
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => MainScreen(uid: uid)),
-        (route) => false,
-      );
-      return;
-    }
-
-    //NORMALLY UNREACHABLE, AND HERE ON PURPOSE. Setting the flag notifies
-    //SetupWrapper, which rebuilds this screen away into the deck - so this
-    //line usually runs on a widget that is already gone. If that rebuild
-    //ever fails to happen, the alternative is a spinner with no way out of
-    //it, and a button that came back is a far better failure.
-    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    //ON TO WHATEVER COMES NEXT - the age step during setup, the app for an
+    //account that finished long ago and is on a new phone. This page no
+    //longer relies on SetupWrapper rebuilding it away, which never happened
+    //on the run that pushed it.
+    continueSetup(context);
   }
 
   @override

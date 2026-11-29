@@ -19,12 +19,50 @@
 //separate Skip button would have done the identical thing and only raised the
 //question of how the two differed.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/pages/profile_pages/date_preferences/date_preferences_page.dart';
 import 'package:foitifinder/pages/profile_pages/shared/profile_field_sections.dart';
+import 'package:foitifinder/providers/profile_provider.dart';
+import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:foitifinder/widgets/primary_button.dart';
+import 'package:foitifinder/wrappers/setup_steps.dart';
+import 'package:provider/provider.dart';
+
+/// Leave this step for whatever comes next - the date preferences.
+///
+/// TWO WAYS HERE, ONE EXIT: the Continue button at the bottom, and Next on
+/// the last question of a chain. The second used to strand somebody back on
+/// this list with the button below the fold; now it carries straight on.
+///
+/// THE STEP IS RECORDED AS PASSED, because it is the one step of setup that
+/// leaves nothing else behind - every question on it is optional - and a
+/// user who closed the app on the date preferences would otherwise be sent
+/// back here. See setup_steps.dart.
+///
+/// OPTIMISTIC, unlike the age step and the last step, which wait for the
+/// server. Losing this write costs at most one more look at an optional
+/// screen on the next launch, which is not worth making the person wait for
+/// a round trip between two pages.
+void _finishProfileDetails(BuildContext context) {
+  final profile = context.read<ProfileProvider>();
+  final uid = profile.currentUser?.uid;
+
+  profile.updateLocalUser(setupDetailsDone: true);
+  if (uid != null) {
+    unawaited(() async {
+      try {
+        await ApiService.updateUserData(uid: uid, setupDetailsDone: true);
+      } catch (_) {
+        //see above - the next launch asks again, which is all it costs
+      }
+    }());
+  }
+
+  continueSetup(context);
+}
 
 class SetupProfileDetails extends StatelessWidget {
   const SetupProfileDetails({super.key});
@@ -53,7 +91,11 @@ class SetupProfileDetails extends StatelessWidget {
               //almost always wanted, so each one hands over to the next.
               //From Edit Profile the person came for one row and walking
               //them through thirteen more would be an ambush.
-              ...profileFieldSections(context, chain: true),
+              ...profileFieldSections(
+                context,
+                chain: true,
+                onChainFinished: _finishProfileDetails,
+              ),
 
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
@@ -63,13 +105,7 @@ class SetupProfileDetails extends StatelessWidget {
                   //who you are, and that screen describes who you want to be
                   //shown. Asking them in the other order means choosing
                   //filters before having thought about yourself at all.
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          const DatePreferencesPage(isLastSetupStep: true),
-                    ),
-                  ),
+                  onPressed: () => _finishProfileDetails(context),
                 ),
               ),
             ],

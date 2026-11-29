@@ -49,6 +49,11 @@ Future<void> pumpSetUp(WidgetTester tester, UserModel user) async {
 
   SharedPreferences.setMockInitialValues({
     'user_data': jsonEncode(user.toMap()),
+    //ASKED BEFORE THIS SCREEN: the notifications question comes straight
+    //after the photos now, so anybody on the age step has answered it - and
+    //moving on goes through the same rule as the next launch, which would
+    //otherwise send them to that question first.
+    'notifications_asked': true,
   });
   final prefs = await SharedPreferences.getInstance();
 

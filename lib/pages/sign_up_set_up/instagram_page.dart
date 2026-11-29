@@ -20,10 +20,9 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:foitifinder/wrappers/setup_steps.dart';
 import 'package:flutter/services.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/main_screen.dart';
-import 'package:foitifinder/pages/sign_up_set_up/add_photos.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/utils/instagram_handle.dart';
@@ -53,7 +52,10 @@ class _InstagramPageState extends State<InstagramPage> {
     super.initState();
     //already set (they got here by reopening the app mid-setup, or came back
     //to change it), so show what is stored rather than an empty field
-    final existing = context.read<ProfileProvider>().currentUser?.instagramHandle;
+    final existing = context
+        .read<ProfileProvider>()
+        .currentUser
+        ?.instagramHandle;
     if (existing != null) _controller.text = existing;
   }
 
@@ -90,18 +92,11 @@ class _InstagramPageState extends State<InstagramPage> {
       if (uid != null) await profile.fetchUserFromApi(uid);
 
       if (!mounted) return;
-      //WHERE NEXT DEPENDS ON WHY THEY ARE HERE. A new user is part way
-      //through setup and carries on to the photos. Someone who has already
-      //finished setup is only here to fill in the one missing field, and
-      //sending them through onboarding again would be absurd.
-      final onboarding = !(profile.currentUser?.hasFinishedSetUp ?? false);
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => onboarding
-              ? const AddPhotos()
-              : MainScreen(uid: uid ?? ''),
-        ),
-      );
+      //WHERE NEXT IS THE SHARED RULE'S DECISION, not this page's. A new user
+      //carries on to the photos; an account that finished setup before the
+      //handle was required, and is only here to fill it in, goes straight
+      //back to the app. setup_steps.dart already knows both of those.
+      continueSetup(context);
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);

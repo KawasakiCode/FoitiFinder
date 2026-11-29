@@ -11,7 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/theme/app_colors.dart';
-import 'package:foitifinder/pages/sign_up_set_up/profile_details_page.dart';
+import 'package:foitifinder/wrappers/setup_steps.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/utils/age.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
@@ -145,29 +145,40 @@ class _SetUpPageState extends State<SetUpPage> {
     //request, which only ran `if (newBio != null || newBirthday != null)` -
     //so confirming without touching either field set nothing, and the next
     //launch put the user back in setup with no way to tell why.
-    if (newBirthday != null) {
-      await ApiService.updateUserData(uid: user.uid, birthday: newBirthday);
+    //CAUGHT, unlike before. A failed save used to escape this method with
+    //the loading overlay still up - the same frozen-spinner failure as the
+    //Allow button on the notifications screen.
+    try {
+      if (newBirthday != null) {
+        await ApiService.updateUserData(uid: user.uid, birthday: newBirthday);
+      }
+      await settings.confirmOnSetUp();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(text.errorOccured), backgroundColor: Colors.red),
+      );
+      return;
     }
-
-    await settings.confirmOnSetUp();
 
     if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
-
-    if (!mounted) return;
-    _openNextStep();
+    _onToTheNextStep();
   }
 
-  //ON TO THE REST OF THE PROFILE, not into the app. Pushed rather than
-  //replacing the stack, so the back arrow on the next screen returns here
-  //with the bio and birthday still filled in.
-  void _openNextStep() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const SetupProfileDetails()),
-    );
+  //THE AGE IS WHAT MARKS THIS STEP DONE (setup_steps.dart), so it goes into
+  //the cached profile before moving on. Without it the shared rule would
+  //read "no birthday" and send the person straight back here - and so would
+  //the next launch, which is how the photo step came back after a restart.
+  //
+  //THIS SCREEN STAYS UNDERNEATH, the one place in setup that does: Back
+  //from the profile questions returns here with the date still filled in.
+  void _onToTheNextStep() {
+    context.read<ProfileProvider>().updateLocalUser(birthday: _birthday);
+    continueSetup(context, keepThisPage: true);
   }
 
   void skipSetUp() async {
@@ -202,9 +213,7 @@ class _SetUpPageState extends State<SetUpPage> {
       setState(() {
         _isLoading = false;
       });
-
-      if (!mounted) return;
-      _openNextStep();
+      _onToTheNextStep();
     } catch (e) {
       if (!mounted) return;
       setState(() {

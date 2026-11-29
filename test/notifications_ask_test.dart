@@ -16,10 +16,15 @@
 //positive path is therefore checked only up to the flag, which is the part
 //this app owns.
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
+import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/pages/sign_up_set_up/notifications_page.dart';
+import 'package:foitifinder/pages/sign_up_set_up/set_up_page.dart';
+import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,12 +40,32 @@ Future<SettingsProvider> pumpAsk(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  SharedPreferences.setMockInitialValues(prefs);
-  final provider = SettingsProvider(await SharedPreferences.getInstance());
+  //A PROFILE EXACTLY WHERE THIS SCREEN SITS: handle and photos done, nothing
+  //after. Answering moves on through the same rule the next launch uses, and
+  //that rule reads the profile - which the screen used to have no need of.
+  SharedPreferences.setMockInitialValues({
+    'user_data': jsonEncode(
+      UserModel(
+        uid: 'uid-me',
+        name: 'Me',
+        hasFinishedSetUp: false,
+        hasPhotos: true,
+        instagramHandle: 'my.handle',
+      ).toMap(),
+    ),
+    ...prefs,
+  });
+  final shared = await SharedPreferences.getInstance();
+  final provider = SettingsProvider(shared);
 
   await tester.pumpWidget(
-    ChangeNotifierProvider<SettingsProvider>.value(
-      value: provider,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsProvider>.value(value: provider),
+        ChangeNotifierProvider<ProfileProvider>.value(
+          value: ProfileProvider(shared),
+        ),
+      ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -81,12 +106,17 @@ void main() {
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
 
-    //SetupWrapper reads this and moves on to the deck
     expect(provider.hasBeenAskedAboutNotifications, isTrue);
+    //AND THE SCREEN MOVES ON BY ITSELF, to the age step that follows it. It
+    //used to wait for SetupWrapper to rebuild it away, which never happened
+    //on the run that had pushed it - so the question appeared, if at all,
+    //one launch late.
+    expect(find.byType(SetUpPage), findsOneWidget);
   });
 
-  testWidgets('declining does not record a preference for silence',
-      (tester) async {
+  testWidgets('declining does not record a preference for silence', (
+    tester,
+  ) async {
     //THE DISTINCTION. They declined a prompt, which is not the same as asking
     //never to be told - so the setting is left alone rather than written off,
     //and granting permission later at the OS level starts the pushes working
@@ -103,7 +133,10 @@ void main() {
   testWidgets('a second launch does not ask again', (tester) async {
     //the flag is already set, so SetupWrapper would never build this screen -
     //this checks the flag it reads, which is the contract between them
-    final provider = await pumpAsk(tester, prefs: {'notifications_asked': true});
+    final provider = await pumpAsk(
+      tester,
+      prefs: {'notifications_asked': true},
+    );
     expect(provider.hasBeenAskedAboutNotifications, isTrue);
   });
 }

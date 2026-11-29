@@ -125,6 +125,7 @@ class ApiService {
     required String uid,
     String? name,
     bool? hasFinishedSetUp,
+    bool? setupDetailsDone,
     String? bio,
     DateTime? birthday,
     int? heightCm,
@@ -138,6 +139,7 @@ class ApiService {
 
     if (name != null) data['name'] = name;
     if (hasFinishedSetUp != null) data['has_finished_set_up'] = hasFinishedSetUp;
+    if (setupDetailsDone != null) data['setup_details_done'] = setupDetailsDone;
     if (bio != null) data['bio'] = bio;
     if (birthday != null) {
       data['birthday'] = birthday.toIso8601String().split('T').first;

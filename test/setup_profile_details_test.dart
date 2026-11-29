@@ -38,15 +38,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 late AppLocalizations en;
 
-//A PROFILE WITH NOTHING FILLED IN, which is the state every account is in when
-//it reaches this screen. Using a populated fixture would hide the empty-state
-//rendering of every row.
+//NONE OF THIS SCREEN'S QUESTIONS ANSWERED, which is the state every account is
+//in when it reaches it - a populated fixture would hide the empty state of
+//every row. But the steps BEFORE it are done, because that is the only way to
+//arrive here: the handle, the photos, the notifications question and the age.
+//Moving on goes through the same rule the next launch uses, and that rule
+//would rightly send an account without an age back to the age step.
 final UserModel blankUser = UserModel(
   uid: 'uid-me',
   name: 'Me',
   hasFinishedSetUp: false,
   hasPhotos: true,
   instagramHandle: 'my.handle',
+  birthday: DateTime(2003, 5, 1),
 );
 
 //The real providers with their cache pre-seeded - ProfileProvider reaches for
@@ -54,6 +58,8 @@ final UserModel blankUser = UserModel(
 Future<void> pumpSetupDetails(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({
     'user_data': jsonEncode(blankUser.toMap()),
+    //asked straight after the photos, so long before this screen
+    'notifications_asked': true,
   });
   final prefs = await SharedPreferences.getInstance();
 
@@ -130,10 +136,7 @@ void main() {
     testWidgets('background and who I am', (tester) async {
       await pumpSetupDetails(tester);
 
-      for (final choice in const [
-        kChoicePronouns,
-        kChoiceSexualOrientation,
-      ]) {
+      for (final choice in const [kChoicePronouns, kChoiceSexualOrientation]) {
         expect(
           find.text(catalogueLabel(en, choice.title)),
           findsOneWidget,
@@ -195,6 +198,50 @@ void main() {
     });
   });
 
+  group('the end of the questions', () {
+    testWidgets('Next on the last one goes straight to the date preferences', (
+      tester,
+    ) async {
+      //IT USED TO STRAND PEOPLE. Finishing the last question dropped them
+      //back on this list, with the Continue button below the fold - so after
+      //fourteen Nexts the screen asked them to scroll down and find one more
+      //button. The chain now carries on to the next setup step itself.
+      await pumpSetupDetails(tester);
+
+      final languages = find.text(en.languagesSpoken);
+      await tester.scrollUntilVisible(
+        languages,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(languages);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.next));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePreferencesPage), findsOneWidget);
+    });
+
+    testWidgets('and the step is remembered, so a restart does not redo it', (
+      tester,
+    ) async {
+      //setup_details_done: the one step whose completion the rest of the
+      //profile cannot show, because everything on it is optional
+      await pumpSetupDetails(tester);
+      final profile = Provider.of<ProfileProvider>(
+        tester.element(find.byType(SetupProfileDetails)),
+        listen: false,
+      );
+      expect(profile.currentUser!.setupDetailsDone, isFalse);
+
+      await tapContinue(tester);
+
+      expect(profile.currentUser!.setupDetailsDone, isTrue);
+    });
+  });
+
   testWidgets('opened from the profile menu it has no setup button', (
     tester,
   ) async {
@@ -203,6 +250,8 @@ void main() {
     //to change one filter.
     SharedPreferences.setMockInitialValues({
       'user_data': jsonEncode(blankUser.toMap()),
+      //asked straight after the photos, so long before this screen
+      'notifications_asked': true,
     });
     final prefs = await SharedPreferences.getInstance();
 
