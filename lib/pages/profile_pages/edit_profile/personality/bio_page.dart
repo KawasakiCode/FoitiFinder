@@ -8,6 +8,7 @@
 //actually changed, so opening and closing the page never hits the backend.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
@@ -20,7 +21,13 @@ import 'package:provider/provider.dart';
 const int kBioMaxLength = 300;
 
 class BioPage extends StatefulWidget {
-  const BioPage({super.key});
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
+  const BioPage({super.key, this.chain});
 
   @override
   State<BioPage> createState() => _BioPageState();
@@ -134,8 +141,11 @@ class _BioPageState extends State<BioPage> {
               ],
             ),
             bottomBar: PrimaryButton(
-              label: text.save,
-              onPressed: _saveAndExit,
+              label: widget.chain == null ? text.save : text.next,
+              onPressed: () {
+                widget.chain?.advance = true;
+                _saveAndExit();
+              },
             ),
           ),
         ),

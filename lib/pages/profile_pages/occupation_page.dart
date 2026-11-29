@@ -6,6 +6,7 @@
 //Pops with a Map<String, dynamic> of the two fields.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:foitifinder/widgets/primary_button.dart';
@@ -14,10 +15,17 @@ class OccupationPage extends StatefulWidget {
   final String? initialJob;
   final String? initialVolunteering;
 
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
   const OccupationPage({
     super.key,
     this.initialJob,
     this.initialVolunteering,
+    this.chain,
   });
 
   @override
@@ -94,8 +102,11 @@ class _OccupationPageState extends State<OccupationPage> {
             ],
           ),
           bottomBar: PrimaryButton(
-            label: text.save,
-            onPressed: () => Navigator.pop(context, _result),
+            label: widget.chain == null ? text.save : text.next,
+            onPressed: () {
+              widget.chain?.advance = true;
+              Navigator.pop(context, _result);
+            },
           ),
         ),
       ),

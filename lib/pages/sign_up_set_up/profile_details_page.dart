@@ -49,7 +49,11 @@ class SetupProfileDetails extends StatelessWidget {
                 child: Text(text.setupOptionalHint, style: mutedText(context)),
               ),
 
-              ...profileFieldSections(context),
+              //CHAINED HERE AND NOWHERE ELSE: in setup the next question is
+              //almost always wanted, so each one hands over to the next.
+              //From Edit Profile the person came for one row and walking
+              //them through thirteen more would be an ambush.
+              ...profileFieldSections(context, chain: true),
 
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),

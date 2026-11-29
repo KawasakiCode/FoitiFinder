@@ -14,6 +14,7 @@
 //back button returns the same map, so nothing is lost by not tapping Save.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/constants/interest_catalogue.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/l10n/catalogue_labels.dart';
@@ -26,10 +27,17 @@ class InterestGroupPage extends StatefulWidget {
   //what was picked last time, keyed by section title. Empty on a first visit.
   final Map<String, List<String>> initialSelections;
 
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
   const InterestGroupPage({
     super.key,
     required this.group,
     this.initialSelections = const {},
+    this.chain,
   });
 
   @override
@@ -173,10 +181,16 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
         ),
         //save bar sits outside the list so it never covers the last section
         bottomBar: PrimaryButton(
-          label: groupCount == 0
-              ? text.save
-              : text.saveSelected(groupCount),
-          onPressed: () => Navigator.pop(context, _result),
+          //IN A CHAIN THE BUTTON SAYS WHERE IT GOES, not what it saves. The
+          //count reassures on a single edit and distracts mid-flow, where
+          //the question somebody has is how to get on with it.
+          label: widget.chain != null
+              ? text.next
+              : (groupCount == 0 ? text.save : text.saveSelected(groupCount)),
+          onPressed: () {
+            widget.chain?.advance = true;
+            Navigator.pop(context, _result);
+          },
         ),
       ),
     );

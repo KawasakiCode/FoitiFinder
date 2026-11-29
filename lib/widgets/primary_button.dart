@@ -17,6 +17,19 @@ class PrimaryButton extends StatelessWidget {
   final IconData? icon;
   final bool expand;
 
+  /// Draw it as if it were disabled, but keep it tappable.
+  ///
+  /// WHY A BUTTON WOULD WANT THIS. A greyed-out button says "not yet" and
+  /// nothing else, so whoever is looking at it has to work out for themselves
+  /// which field is holding it up - and a disabled button cannot be tapped,
+  /// which is the one gesture that would have let it answer. Dimmed but live
+  /// keeps the signal (this is not ready) and lets the tap do the explaining.
+  ///
+  /// NOT reflected in Semantics, deliberately: the button really can be
+  /// pressed, and telling a screen reader it is disabled would take away the
+  /// explanation rather than deliver it.
+  final bool dimmed;
+
   const PrimaryButton({
     super.key,
     required this.label,
@@ -24,11 +37,14 @@ class PrimaryButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.expand = true,
+    this.dimmed = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final bool enabled = onPressed != null && !isLoading;
+    //dimmed changes how it LOOKS and nothing about what it does
+    final bool looksReady = enabled && !dimmed;
 
     final Widget content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -55,7 +71,7 @@ class PrimaryButton extends StatelessWidget {
     );
 
     return AnimatedOpacity(
-      opacity: enabled ? 1.0 : 0.6,
+      opacity: looksReady ? 1.0 : 0.6,
       duration: AppMotion.base,
       curve: AppMotion.standard,
       child: SpringPress(

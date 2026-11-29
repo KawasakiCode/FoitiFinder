@@ -11,6 +11,7 @@
 //Pops with the picked list, or null if the user backed out.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/constants/languages.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/l10n/catalogue_labels.dart';
@@ -26,10 +27,17 @@ class LanguagesPage extends StatefulWidget {
   //at the top changes. Defaults to the profile wording.
   final String? intro;
 
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
   const LanguagesPage({
     super.key,
     this.initialSelected = const [],
     this.intro,
+    this.chain,
   });
 
   @override
@@ -97,8 +105,11 @@ class _LanguagesPageState extends State<LanguagesPage> {
         ],
       ),
       bottomBar: PrimaryButton(
-        label: text.save,
-        onPressed: () => Navigator.pop(context, _result),
+        label: widget.chain == null ? text.save : text.next,
+        onPressed: () {
+          widget.chain?.advance = true;
+          Navigator.pop(context, _result);
+        },
       ),
     );
   }

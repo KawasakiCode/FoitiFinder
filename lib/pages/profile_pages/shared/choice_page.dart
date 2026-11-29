@@ -12,6 +12,7 @@
 //returns the same list, so nothing is lost by not tapping Save.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/constants/profile_options.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/l10n/catalogue_labels.dart';
@@ -24,10 +25,17 @@ class ChoicePage extends StatefulWidget {
   //what was picked last time. Empty on a first visit.
   final List<String> initialSelected;
 
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
   const ChoicePage({
     super.key,
     required this.choice,
     this.initialSelected = const [],
+    this.chain,
   });
 
   @override
@@ -156,11 +164,11 @@ class _ChoicePageState extends State<ChoicePage> {
           ],
         ),
         bottomBar: PrimaryButton(
-          label: text.save,
-          onPressed: () => Navigator.pop(
-            context,
-            List<String>.unmodifiable(_selected),
-          ),
+          label: widget.chain == null ? text.save : text.next,
+          onPressed: () {
+            widget.chain?.advance = true;
+            Navigator.pop(context, List<String>.unmodifiable(_selected));
+          },
         ),
       ),
     );

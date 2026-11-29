@@ -18,6 +18,7 @@
 //Pops with the new value ('' when cleared), or null if nothing changed.
 
 import 'package:flutter/material.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/constants/profile_options.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
@@ -32,7 +33,13 @@ const int kPronounsMaxLength = 20;
 class PronounsPage extends StatefulWidget {
   final String? initialValue;
 
-  const PronounsPage({super.key, this.initialValue});
+  /// Non-null while this page is one step of a chain through the profile
+  /// questions: the button reads Next instead of Save, and pressing it is
+  /// what tells the chain to move on. Null for an ordinary single edit from
+  /// the profile page, where Save is exactly what the button does.
+  final ProfileFieldChain? chain;
+
+  const PronounsPage({super.key, this.initialValue, this.chain});
 
   @override
   State<PronounsPage> createState() => _PronounsPageState();
@@ -168,8 +175,11 @@ class _PronounsPageState extends State<PronounsPage> {
           ],
         ),
         bottomBar: PrimaryButton(
-          label: text.save,
-          onPressed: () => Navigator.pop(context, _value),
+          label: widget.chain == null ? text.save : text.next,
+          onPressed: () {
+            widget.chain?.advance = true;
+            Navigator.pop(context, _value);
+          },
         ),
       ),
     );

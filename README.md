@@ -4,7 +4,7 @@
 
 It has **no chat**. A mutual like opens a one-time exchange: both sides confirm, and only then does each receive the other's Instagram handle. That single decision shapes most of the system — there is no inbox to find a connection in later, so every path that hands a handle over, or that could destroy the only record of one, is guarded on the server rather than in the UI.
 
-A Flutter app (`lib/`), a FastAPI + PostgreSQL backend (`backend/`), and Firebase for identity, photo storage and push. 725 tests (431 backend, 294 widget/unit).
+A Flutter app (`lib/`), a FastAPI + PostgreSQL backend (`backend/`), and Firebase for identity, photo storage and push. 732 tests (431 backend, 301 widget/unit).
 
 ### 🎥 Demo
 
@@ -153,7 +153,7 @@ Tests act as a user by swapping that uid — no token, no network, no key file. 
 
 The suites cover the full permutation matrix of two people deciding about each other — A likes B, B likes back, who confirms first, who declines when, what each side is told and what they are deliberately not told — plus privacy (what each endpoint refuses to return), the photo count rules, and the 422/403/404/409 paths.
 
-**294 Flutter tests** (`test/`) cover the swipe queue's retry and give-up rules, the image cache-key identity, the profile slide transition, the match page's one-way-door guards (dead buttons for the first instant, two-tap share, the dialog naming the handle, cancel sending nothing, back blocked for the side that just swiped) the notification list's per-kind wording and tappability, which language the app starts in before anybody has chosen one, that setup offers every profile field Edit Profile does, and that a set of photo uploads is all-or-nothing with no two landing on one Storage object.
+**301 Flutter tests** (`test/`) cover the swipe queue's retry and give-up rules, the image cache-key identity, the profile slide transition, the match page's one-way-door guards (dead buttons for the first instant, two-tap share, the dialog naming the handle, cancel sending nothing, back blocked for the side that just swiped) the notification list's per-kind wording and tappability, which language the app starts in before anybody has chosen one, that setup offers every profile field Edit Profile does, and that a set of photo uploads is all-or-nothing with no two landing on one Storage object.
 
 ```bash
 flutter test                                    # 99

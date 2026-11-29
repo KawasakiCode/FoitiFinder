@@ -72,8 +72,13 @@ Future<void> pumpSetUp(WidgetTester tester, UserModel user) async {
   await tester.pump();
 }
 
-VoidCallback? confirmAction(WidgetTester tester) =>
-    tester.widget<PrimaryButton>(find.byType(PrimaryButton)).onPressed;
+PrimaryButton confirmButton(WidgetTester tester) =>
+    tester.widget<PrimaryButton>(find.byType(PrimaryButton));
+
+//The birthday row is the only decorated field left on this screen, so its
+//helper and error text are readable straight off the decoration.
+InputDecoration ageField(WidgetTester tester) =>
+    tester.widget<InputDecorator>(find.byType(InputDecorator)).decoration;
 
 void main() {
   setUpAll(() async {
@@ -81,29 +86,48 @@ void main() {
   });
 
   group('with no age yet', () {
-    testWidgets('Confirm is disabled', (tester) async {
-      await pumpSetUp(tester, userWith());
-      expect(confirmAction(tester), isNull);
-    });
-
-    testWidgets('and the reason is on screen before anything is tapped', (
+    testWidgets('Confirm looks unready but can still be pressed', (
       tester,
     ) async {
-      //A DISABLED BUTTON WITH NO EXPLANATION IS A DEAD END. The hint is what
-      //turns "nothing happens" into "pick a date".
+      //A TRULY DISABLED BUTTON CANNOT SAY WHY IT IS DISABLED, and the tap is
+      //the one gesture that would have asked. So it dims and stays live.
       await pumpSetUp(tester, userWith());
-      expect(find.text(en.ageRequired), findsOneWidget);
+
+      expect(confirmButton(tester).dimmed, isTrue);
+      expect(confirmButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('Skip says so rather than doing nothing', (tester) async {
-      //A SKIP THAT SILENTLY REFUSES is indistinguishable from a broken one,
-      //which is why this path gets a message where Confirm gets greyed out.
+    testWidgets('the field asks calmly before anything is tapped', (
+      tester,
+    ) async {
+      await pumpSetUp(tester, userWith());
+
+      expect(ageField(tester).helperText, en.ageRequired);
+      //not shouting yet: nobody has done anything wrong
+      expect(ageField(tester).errorText, isNull);
+    });
+
+    testWidgets('pressing Confirm lights the field up', (tester) async {
+      //THE WHOLE POINT. The answer has to appear where the problem is, not as
+      //a message somewhere else and not as silence.
+      await pumpSetUp(tester, userWith());
+
+      await tester.tap(find.text(en.confirm));
+      await tester.pump();
+
+      expect(ageField(tester).errorText, en.ageRequired);
+      expect(find.byType(SetupProfileDetails), findsNothing);
+    });
+
+    testWidgets('and so does pressing Skip', (tester) async {
+      //A SKIP THAT SILENTLY REFUSES cannot be told apart from a broken one,
+      //so it points at the same field rather than doing nothing.
       await pumpSetUp(tester, userWith());
 
       await tester.tap(find.text(en.skip));
       await tester.pump();
 
-      expect(find.text(en.ageRequired), findsWidgets);
+      expect(ageField(tester).errorText, en.ageRequired);
       expect(
         find.byType(SetupProfileDetails),
         findsNothing,
@@ -115,14 +139,16 @@ void main() {
   group('once an age is there', () {
     final born = DateTime(2003, 5, 1);
 
-    testWidgets('Confirm is enabled', (tester) async {
+    testWidgets('Confirm stops looking unready', (tester) async {
       await pumpSetUp(tester, userWith(birthday: born));
-      expect(confirmAction(tester), isNotNull);
+      expect(confirmButton(tester).dimmed, isFalse);
+      expect(confirmButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('the hint is gone', (tester) async {
+    testWidgets('and the field stops asking', (tester) async {
       await pumpSetUp(tester, userWith(birthday: born));
-      expect(find.text(en.ageRequired), findsNothing);
+      expect(ageField(tester).helperText, isNull);
+      expect(ageField(tester).errorText, isNull);
     });
 
     testWidgets('Skip moves on to the profile questions', (tester) async {

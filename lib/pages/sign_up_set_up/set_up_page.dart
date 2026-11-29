@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
+import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/pages/sign_up_set_up/profile_details_page.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/utils/age.dart';
@@ -32,6 +33,17 @@ class _SetUpPageState extends State<SetUpPage> {
   AppLocalizations get text => AppLocalizations.of(context)!;
 
   bool _isLoading = false;
+
+  //TRUE ONCE SOMEBODY HAS TRIED TO LEAVE WITHOUT AN AGE. Until then the field
+  //asks calmly; after it, the field itself goes red and says what is wrong.
+  //The distinction is worth the flag: a form already shouting on arrival
+  //reads as broken, and one that never shouts leaves a dimmed button with no
+  //explanation at all.
+  bool _ageRefused = false;
+
+  //so a refused tap can scroll the field into view before lighting it up -
+  //a message that is off screen explains nothing
+  final GlobalKey _ageFieldKey = GlobalKey();
   DateTime? _birthday;
 
   @override
@@ -58,7 +70,11 @@ class _SetUpPageState extends State<SetUpPage> {
       helpText: text.birthday,
     );
     if (picked == null) return;
-    setState(() => _birthday = picked);
+    setState(() {
+      _birthday = picked;
+      //the complaint goes the moment it stops being true
+      _ageRefused = false;
+    });
   }
 
   //THE ONE ANSWER THIS SCREEN WILL NOT GO ON WITHOUT.
@@ -78,9 +94,22 @@ class _SetUpPageState extends State<SetUpPage> {
   //fires for Skip and for the race where a value is cleared mid-tap.
   bool _hasBirthday() {
     if (_birthday != null) return true;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(text.ageRequired)));
+
+    //POINT AT THE FIELD, DO NOT JUST SAY NO. A snackbar names the problem
+    //somewhere other than where the problem is, and a dimmed button says
+    //nothing at all - so the tap turns the birthday field red, puts the
+    //sentence under it, and scrolls it into view. The thing to fix is then
+    //the thing that just moved.
+    setState(() => _ageRefused = true);
+    final fieldContext = _ageFieldKey.currentContext;
+    if (fieldContext != null) {
+      Scrollable.ensureVisible(
+        fieldContext,
+        duration: AppMotion.base,
+        curve: AppMotion.standard,
+        alignment: 0.1,
+      );
+    }
     return false;
   }
 
@@ -216,6 +245,7 @@ class _SetUpPageState extends State<SetUpPage> {
                   //Age controller
                   SectionHeader(text.addAge),
                   Padding(
+                    key: _ageFieldKey,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     //a read-only field that opens the picker: typing a date
                     //invites every ambiguous format there is
@@ -225,6 +255,16 @@ class _SetUpPageState extends State<SetUpPage> {
                         child: InputDecorator(
                           decoration: InputDecoration(
                             labelText: text.birthday,
+                            //THE SAME SENTENCE IN TWO VOICES, which is what
+                            //InputDecoration does for free: grey underneath
+                            //while the field is merely empty, red and in the
+                            //helper's place once a button has been refused.
+                            //One string, so the two cannot drift into saying
+                            //different things.
+                            helperText: _birthday == null
+                                ? text.ageRequired
+                                : null,
+                            errorText: _ageRefused ? text.ageRequired : null,
                             suffixIcon: const Icon(
                               Icons.calendar_today,
                               size: 24,
@@ -239,14 +279,6 @@ class _SetUpPageState extends State<SetUpPage> {
                       ),
                     ),
                   ),
-                  //SAID BEFORE THE BUTTON IS REACHED rather than after it
-                  //is tapped: a disabled Confirm with no explanation is a
-                  //dead end, and this is the sentence that opens it.
-                  if (_birthday == null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(text.ageRequired, style: mutedText(context)),
-                    ),
                   //NO BIO HERE. The next step asks for it on a page of its
                   //own (BioPage, through the shared profile rows), and being
                   //asked the same question twice in one flow reads as a bug -
@@ -275,13 +307,13 @@ class _SetUpPageState extends State<SetUpPage> {
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
                     child: PrimaryButton(
                       label: text.confirm,
-                      //greyed out until the age is there, the same way the
-                      //photo step greys out under the minimum: the rule is
-                      //easier to read off a disabled button than out of an
-                      //error that only appears once it is pressed
-                      onPressed: _birthday == null
-                          ? null
-                          : () => confirmAndExit(),
+                      //DIMMED BUT STILL TAPPABLE while the age is missing.
+                      //A truly disabled button cannot explain why it is
+                      //disabled, which leaves the only question on the screen
+                      //unanswered; this one looks unready and, when pressed,
+                      //lights up the field holding it.
+                      dimmed: _birthday == null,
+                      onPressed: () => confirmAndExit(),
                     ),
                   ),
                 ],
