@@ -2046,4 +2046,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get skip => 'Skip';
+
+  @override
+  String get photoUploadFailed =>
+      'Some of your photos didn\'t upload. Check your connection and try again.';
 }

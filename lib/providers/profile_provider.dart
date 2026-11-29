@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/services/photo_upload.dart';
 import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/services/image_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -125,7 +126,7 @@ class ProfileProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final String? url = await ApiService.uploadToFirebase(file, user.uid);
+      final String? url = await uploadOneToStorage(file, user.uid);
       if (url == null) throw Exception('upload failed');
 
       //The list comes from the BACKEND, not the cached user. Sync replaces the

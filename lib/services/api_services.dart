@@ -11,9 +11,7 @@ import 'package:foitifinder/models/public_profile.dart';
 import 'package:foitifinder/models/settings_model.dart';
 import 'package:foitifinder/models/user_model.dart';
 import 'package:http/http.dart' as http;
-import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 //WHAT WENT WRONG, not just that something did.
 //
@@ -455,22 +453,12 @@ class ApiService {
     }
   }
 
-  //Upload the photo file to firebase cloud and return the url
-  static Future<String?> uploadToFirebase(File imageFile, String uid) async {
-    try {
-      //To ensure unique file name and path
-      String fileName = DateTime.now().millisecondsSinceEpoch.toString();
-      Reference ref = FirebaseStorage.instance.ref().child('users/$uid/gallery/$fileName.jpg');
-
-      UploadTask task = ref.putFile(imageFile);
-      TaskSnapshot snapshot = await task;
-
-      String downloadUrl = await snapshot.ref.getDownloadURL();
-      return downloadUrl;
-    } catch (e) {
-      return null;
-    }
-  }
+  //THE FIREBASE STORAGE UPLOAD IS NOT HERE ANY MORE - it is
+  //services/photo_upload.dart. It never belonged in this class, which is
+  //otherwise only our own HTTP API, and its file name was the cause of a bug
+  //worth reading about there: millisecondsSinceEpoch is not a unique name for
+  //uploads that start together, and two photos sharing a Storage path meant
+  //one of them answered 403 forever with nothing having reported an error.
 
   //Register swipe (pass, like, super like)
   //CALL THIS THROUGH SwipeQueue, not directly: a swipe that throws here is a

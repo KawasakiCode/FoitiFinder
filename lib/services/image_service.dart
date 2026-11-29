@@ -1,6 +1,6 @@
 //Picks an image from the user's gallery, resized and compressed for upload.
-//The upload itself is ApiService.uploadToFirebase, the same one Edit Profile
-//uses: the profile picture is just photo 0.
+//The upload itself is photo_upload.dart, the same one Edit Profile uses: the
+//profile picture is just photo 0.
 
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';

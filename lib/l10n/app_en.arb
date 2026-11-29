@@ -797,5 +797,6 @@
   "aboutYou": "About you",
   "setupOptionalHint": "All of this is optional. You can change any of it later from your profile.",
   "continueLabel": "Continue",
-  "skip": "Skip"
+  "skip": "Skip",
+  "photoUploadFailed": "Some of your photos didn't upload. Check your connection and try again."
 }

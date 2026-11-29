@@ -26,6 +26,7 @@ import 'package:foitifinder/widgets/photo_card.dart';
 import 'package:foitifinder/models/photos_model.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/services/photo_upload.dart';
 import 'package:foitifinder/widgets/loading_overlay.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -113,11 +114,7 @@ class _EditProfileState extends State<EditProfile> {
       }
       if (!mounted) return;
     }
-    _pages.animateToPage(
-      index,
-      duration: _tabSlide,
-      curve: AppMotion.standard,
-    );
+    _pages.animateToPage(index, duration: _tabSlide, curve: AppMotion.standard);
   }
 
   //Tapping a photo opens it full size, where it can be replaced and (unless it
@@ -318,30 +315,35 @@ class _EditProfileState extends State<EditProfile> {
       //Final ordered list of slots the user wants to keep.
       final orderedSlots = _photos.whereType<_PhotoSlot>().toList();
 
-      //Upload ONLY the freshly-picked files; existing photos keep their URL, so
-      //nothing already saved is re-uploaded. Preserves slot order.
-      final List<String?> resolvedUrls = await Future.wait(
-        orderedSlots.map((slot) async {
-          if (!slot.isNew) return slot.existingUrl; // reuse — no upload
-          return await ApiService.uploadToFirebase(slot.file!, uid);
-        }),
+      //Upload ONLY the freshly-picked files; existing photos keep the URL
+      //they already have, so nothing saved is ever re-uploaded.
+      //
+      //ALL OR NOTHING, AND THAT IS THE FIX. This used to drop a failed upload
+      //(a null) from the list and sync the survivors - but /photos/sync
+      //reconciles to exactly the list it is handed, so dropping one did not
+      //save a smaller set, it DELETED the photo whose upload failed. A flaky
+      //connection could quietly take a picture off somebody's profile, and
+      //the only sign was a generic snackbar that also appears for everything
+      //else. uploadGallery throws instead, which leaves the backend untouched.
+      final newUrls = await uploadGallery(
+        files: orderedSlots.where((s) => s.isNew).map((s) => s.file!).toList(),
+        uid: uid,
       );
 
-      //Drop any failed upload (null) so we never sync a broken URL, and pair
-      //each surviving slot with the URL it now lives at.
-      final List<_PhotoSlot> savedSlots = [];
+      //Back into slot order: a kept photo contributes the URL it already had,
+      //a new one takes the next freshly uploaded URL.
       final List<String> photoUrls = [];
-      for (var i = 0; i < orderedSlots.length; i++) {
-        final url = resolvedUrls[i];
-        if (url == null) continue;
-        savedSlots.add(_PhotoSlot.saved(url));
-        photoUrls.add(url);
+      var nextNew = 0;
+      for (final slot in orderedSlots) {
+        photoUrls.add(slot.isNew ? newUrls[nextNew++] : slot.existingUrl!);
       }
+      final savedSlots = [for (final url in photoUrls) _PhotoSlot.saved(url)];
 
-      //Safety: the user always keeps at least one photo, so an empty result can
-      //only mean every upload failed. Abort rather than wiping their photos.
+      //The grid will not let anybody drop below kMinPhotos, so an empty list
+      //here is a bug rather than an intention - and sync would read it as
+      //"delete every photo". Refuse it.
       if (photoUrls.isEmpty) {
-        throw Exception('All photo uploads failed');
+        throw Exception('no photos to save');
       }
 
       //Reconcile the backend to exactly this ordered list: keeps unchanged
@@ -381,8 +383,12 @@ class _EditProfileState extends State<EditProfile> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(text.errorOccured),
-          duration: Duration(seconds: 3),
+          content: Text(
+            e is PhotoUploadFailure
+                ? text.photoUploadFailed
+                : text.errorOccured,
+          ),
+          duration: const Duration(seconds: 4),
         ),
       );
       rethrow;

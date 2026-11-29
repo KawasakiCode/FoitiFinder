@@ -3991,6 +3991,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Skip'**
   String get skip;
+
+  /// No description provided for @photoUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some of your photos didn\'t upload. Check your connection and try again.'**
+  String get photoUploadFailed;
 }
 
 class _AppLocalizationsDelegate

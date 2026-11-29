@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/pages/sign_up_set_up/set_up_page.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/services/photo_upload.dart';
 import 'package:foitifinder/widgets/photo_card.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:foitifinder/widgets/loading_overlay.dart';
@@ -81,7 +82,9 @@ class _AddPhotos extends State<AddPhotos> {
     setState(() {
       _photos[index] = File(image!.path);
 
-      List<File?> validPhotos = _photos.where((photo) => photo != null).toList();
+      List<File?> validPhotos = _photos
+          .where((photo) => photo != null)
+          .toList();
       for (int i = 0; i < _photos.length; i++) {
         _photos[i] = i < validPhotos.length ? validPhotos[i] : null;
       }
@@ -110,62 +113,32 @@ class _AddPhotos extends State<AddPhotos> {
     final uid = FirebaseAuth.instance.currentUser!.uid;
 
     try {
-      List<Future<bool>> uploadTasks = [];
+      final files = _photos.whereType<File>().toList();
 
-      for (int i = 0; i < _photos.length; i++) {
-        if (_photos[i] != null) {
-          final int order = i;
-          //upload photo file to firebase cloud storage. Returns true only if
-          //both the cloud upload AND the db record succeeded.
-          Future<bool> uploadSinglePhoto = () async {
-            final String? firebaseUrl = await ApiService.uploadToFirebase(
-              _photos[order]!,
-              uid,
-            );
-            if (firebaseUrl == null) return false;
-            return await ApiService.uploadPhoto(
-              uid: uid,
-              photoUrl: firebaseUrl,
-              displayOrder: order,
-            );
-          }(); //The parentheses trigger the function immediately
+      //ALL OF THEM OR NONE OF THEM. uploadGallery throws unless every file
+      //reached a Storage object of its OWN, and /photos/sync then records
+      //exactly this ordered list in a single request - so there is no state
+      //where some photos are saved and some are not, and pressing the button
+      //again after a failure cannot duplicate the ones that already worked.
+      //
+      //IT USED TO BE ONE POST PER PHOTO, each inserting its own row, which is
+      //what made a partial failure look survivable enough to warn about and
+      //carry on from. Carrying on was the wrong answer: three photos are the
+      //minimum every account must have, POST /photos does not enforce that,
+      //and /photos/sync does - so this path now gets that check for free.
+      final photoUrls = await uploadGallery(files: files, uid: uid);
 
-          uploadTasks.add(uploadSinglePhoto);
-        }
-      }
+      final synced = await ApiService.syncPhotos(
+        uid: uid,
+        photoUrls: photoUrls,
+      );
+      if (!synced) throw Exception('photo sync failed');
 
-      final results = await Future.wait(uploadTasks);
-      final int succeeded = results.where((ok) => ok).length;
+      //has_photos is set by the backend from the rows it just wrote, because
+      //a client asserting it could claim photos it did not have and land in
+      //every deck as a blank card.
 
-      //nothing uploaded: keep the user here so they can retry instead of
-      //silently moving on with zero photos
-      if (succeeded == 0) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(text.errorOccured),
-              duration: Duration(seconds: 3),
-            ),
-          );
-        }
-        return; //finally resets the loading flags
-      }
-
-      //has_photos is NOT sent any more: POST /photos sets it from the rows
-      //it just wrote, because a client asserting it could claim photos it
-      //did not have and land in every deck as a blank card.
-
-      //some (but not all) photos failed: let them continue but warn
-      if (succeeded < results.length && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(text.errorOccured),
-            duration: Duration(seconds: 3),
-          ),
-        );
-      }
-
-      //if at least one photo uploaded send the user to the setup page
+      //ONLY REACHED WHEN EVERY PHOTO IS SAFELY STORED AND RECORDED.
       if (mounted) {
         Navigator.of(
           context,
@@ -175,11 +148,20 @@ class _AddPhotos extends State<AddPhotos> {
       setState(() {
         _isLoading = false;
       });
-      if(!mounted)return;
+      if (!mounted) return;
+      //NAMES THE PHOTOS when that is what went wrong. A generic "an error
+      //occurred" on a screen whose only job is uploading photos tells
+      //somebody nothing about whether to retry, change their connection, or
+      //pick a different file - and this screen is the one place in the app
+      //where a user cannot proceed until it works.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(text.errorOccured),
-          duration: Duration(seconds: 3),
+          content: Text(
+            e is PhotoUploadFailure
+                ? text.photoUploadFailed
+                : text.errorOccured,
+          ),
+          duration: const Duration(seconds: 4),
         ),
       );
     } finally {
@@ -243,8 +225,7 @@ class _AddPhotos extends State<AddPhotos> {
           //greyed out until the minimum is met: a disabled button
           //explains the rule better than an error after the tap
           onPressed:
-              _isUploading ||
-                  _photos.whereType<File>().length < kMinPhotos
+              _isUploading || _photos.whereType<File>().length < kMinPhotos
               ? null
               : _submitPhotos,
         ),

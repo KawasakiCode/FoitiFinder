@@ -2056,4 +2056,8 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get skip => 'Παράλειψη';
+
+  @override
+  String get photoUploadFailed =>
+      'Κάποιες φωτογραφίες δεν ανέβηκαν. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.';
 }
