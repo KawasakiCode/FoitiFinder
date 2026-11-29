@@ -3998,6 +3998,12 @@ abstract class AppLocalizations {
   /// **'A person reads every report. We weigh it against our guidelines and act when it is warranted — that can mean a warning, hiding a profile, or removing an account.\n\nYour report is anonymous. The person you reported is never told who filed it, and they are no longer shown to you.\n\nWe will tell you here if there is something to tell you. Some outcomes we cannot share: saying what happened to someone else\'s account would tell you more about them than we should.\n\nIf you are in immediate danger, contact the police rather than us.'**
   String get notifReportReceivedDetail;
 
+  /// No description provided for @ageRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your age to continue'**
+  String get ageRequired;
+
   /// No description provided for @photoUploadFailed.
   ///
   /// In en, this message translates to:

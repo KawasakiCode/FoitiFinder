@@ -61,6 +61,29 @@ class _SetUpPageState extends State<SetUpPage> {
     setState(() => _birthday = picked);
   }
 
+  //THE ONE ANSWER THIS SCREEN WILL NOT GO ON WITHOUT.
+  //
+  //WHY THE AGE AND NOTHING ELSE HERE. A missing birthday does not narrow who
+  //somebody is shown to, it takes them OUT of the age filter in both
+  //directions: backend/visibility.py keeps a null birthday against every age
+  //range, and skips the reverse check entirely for a user who has none. So
+  //leaving it blank does not read as "I would rather not say" - it means
+  //being shown to everybody and being shown everybody, which is the opposite
+  //of what anybody skipping it intends. It is also the only thing that makes
+  //the 18+ column mean something, since is_old_enough(None) passes.
+  //
+  //A MESSAGE RATHER THAN A DEAD BUTTON for Skip, because a Skip that does
+  //nothing when pressed is indistinguishable from a broken one. Confirm is
+  //disabled instead and the hint under the field says why, so this only
+  //fires for Skip and for the race where a value is cleared mid-tap.
+  bool _hasBirthday() {
+    if (_birthday != null) return true;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(text.ageRequired)));
+    return false;
+  }
+
   //Put user data if available in the database
   void confirmAndExit() async {
     final user = Provider.of<ProfileProvider>(
@@ -68,6 +91,8 @@ class _SetUpPageState extends State<SetUpPage> {
       listen: false,
     ).currentUser!;
     final settings = Provider.of<SettingsProvider>(context, listen: false);
+
+    if (!_hasBirthday()) return;
 
     DateTime? newBirthday;
 
@@ -118,15 +143,30 @@ class _SetUpPageState extends State<SetUpPage> {
 
   void skipSetUp() async {
     final settings = Provider.of<SettingsProvider>(context, listen: false);
+    final user = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    ).currentUser!;
+
+    if (!_hasBirthday()) return;
 
     setState(() {
       _isLoading = true;
     });
     try {
+      //THE AGE IS KEPT EVEN ON SKIP. Skip means "I do not want to answer the
+      //rest of this screen", not "throw away the date I just picked" - and
+      //losing it to the wrong button would send somebody back here on the
+      //next launch with no idea what they had done wrong.
+      if (_birthday != user.birthday) {
+        await ApiService.updateUserData(uid: user.uid, birthday: _birthday);
+      }
+
       //SKIPS THIS SCREEN, NOT THE WHOLE FLOW. It used to end setup outright,
       //which was defensible when this was the only screen in it and is not
       //now that the profile questions and the date preferences come after -
-      //skipping a bio should not also decline to ask about hobbies.
+      //skipping the gender question should not also decline to ask about
+      //hobbies.
       await settings.clearSkipOnSetUp();
 
       if (!mounted) return;
@@ -199,6 +239,14 @@ class _SetUpPageState extends State<SetUpPage> {
                       ),
                     ),
                   ),
+                  //SAID BEFORE THE BUTTON IS REACHED rather than after it
+                  //is tapped: a disabled Confirm with no explanation is a
+                  //dead end, and this is the sentence that opens it.
+                  if (_birthday == null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(text.ageRequired, style: mutedText(context)),
+                    ),
                   //NO BIO HERE. The next step asks for it on a page of its
                   //own (BioPage, through the shared profile rows), and being
                   //asked the same question twice in one flow reads as a bug -
@@ -227,7 +275,13 @@ class _SetUpPageState extends State<SetUpPage> {
                     padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
                     child: PrimaryButton(
                       label: text.confirm,
-                      onPressed: () => confirmAndExit(),
+                      //greyed out until the age is there, the same way the
+                      //photo step greys out under the minimum: the rule is
+                      //easier to read off a disabled button than out of an
+                      //error that only appears once it is pressed
+                      onPressed: _birthday == null
+                          ? null
+                          : () => confirmAndExit(),
                     ),
                   ),
                 ],
