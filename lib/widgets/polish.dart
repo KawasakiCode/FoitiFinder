@@ -21,6 +21,20 @@ final ImageFilter kGlassBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
 //shouldPlay IS FOR LAZY LISTS. A sliver list rebuilds a row every time it
 //scrolls back into range, which would replay the entrance on content the user
 //has already seen. It is asked once per widget, and a false starts settled.
+//
+//NOT WHILE THE PAGE IS STILL SLIDING IN. A pushed page already arrives with a
+//motion of its own - the route's sideways slide - and this used to play on top
+//of it: every block started 16px low and rose into place, eighty milliseconds
+//apart, so on a page with eight of them the last was still climbing well after
+//the page had stopped. Two motions at right angles read as the content
+//lagging behind its own page. So the page's arrival IS the entrance, and
+//content built while its route is animating starts settled.
+//
+//WHAT STILL ANIMATES is everything that appears AFTER the page has arrived,
+//which is what this was for in the first place: a list that finishes loading,
+//a tab switched to without a route change, the match page's reveal crossfading
+//in once somebody shares, the very first screen of the app. Those have no
+//other motion to compete with.
 class Entrance extends StatefulWidget {
   const Entrance({
     super.key,
@@ -51,7 +65,30 @@ class _EntranceState extends State<Entrance> {
   //move a screen makes, so it takes the longest step on it.
   static final int _travelMs = AppMotion.slow.inMilliseconds;
 
-  late final bool _play = widget.shouldPlay?.call() ?? true;
+  //EVALUATED ONCE, on the first build. shouldPlay is asked first and always,
+  //even for a page that is sliding in, because the lazy lists use it as
+  //bookkeeping - "this row has been seen" - and skipping the call would leave
+  //a row that played no entrance to play one later when scrolled back to.
+  late final bool _play =
+      (widget.shouldPlay?.call() ?? true) && !_pageStillArriving();
+
+  //The route this sits in is mid-transition: being pushed (or popped). The
+  //app's first screen and a page that has finished sliding read as completed.
+  //
+  //OFFSTAGE COUNTS AS ARRIVING, and it is the case that matters most. On the
+  //first frame of a push Flutter builds the new page OFFSTAGE at full
+  //progress, so the hero controller can measure where heroes will land - and
+  //during that one build the route's animation reports completed, value 1.0.
+  //That first build is exactly when _play is decided, so checking the status
+  //alone saw a finished page and played the entrance anyway, which is why the
+  //first version of this fix changed nothing.
+  bool _pageStillArriving() {
+    final route = ModalRoute.of(context);
+    if (route == null) return false;
+    if (route.offstage) return true;
+    final animation = route.animation;
+    return animation != null && animation.status != AnimationStatus.completed;
+  }
 
   @override
   Widget build(BuildContext context) {
