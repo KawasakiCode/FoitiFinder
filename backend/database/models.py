@@ -65,6 +65,18 @@ class User(Base):
     preferred_gender = Column(String, nullable = True)
     has_finished_set_up = Column(Boolean, nullable = False)
     has_photos = Column(Boolean, nullable = False)
+    #HOW FAR THROUGH SETUP, at the one point the other columns cannot tell.
+    #
+    #Every other setup step leaves evidence behind: the handle is a column,
+    #photos are rows, the age step is done once birthday is set, and the last
+    #page writes has_finished_set_up. The profile-details step leaves none,
+    #because every question on it is optional - a user who walked past all
+    #fourteen looks exactly like one who never reached the page. So it gets a
+    #flag of its own, and a user who closes the app there resumes there.
+    #
+    #A UX CHECKPOINT, NOT A GATE. Nothing on the server reads it, the deck
+    #included, so a client that sets it early costs nobody anything.
+    setup_details_done = Column(Boolean, nullable = False, server_default = text("false"))
 
     #=====================================================================
     #PROFILE: single-answer categories

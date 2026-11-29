@@ -81,6 +81,8 @@ class UserUpdate(BaseModel):
     #an honestly unfinished one does too and on purpose - the blank-card
     #outcome needed has_photos, and that can no longer be forged.
     has_finished_set_up: bool | None = False
+    #see models.User.setup_details_done - a resume point, not a permission
+    setup_details_done: bool | None = None
 
     #---- profile: single-answer categories ----
     #named after the `key` in the app's constants/profile_options.dart
@@ -123,6 +125,11 @@ class User(UserBase):
     created_at: datetime
     #server-derived, response only (the client reads it back as the user's uid)
     firebase_uid: str
+    #where a half-finished setup resumes - see models.User.setup_details_done.
+    #On the response and on UserUpdate only, not UserBase, so signing up
+    #cannot claim the step: create_user would ignore it anyway, but a field a
+    #request may send and nothing reads is a field somebody eventually trusts.
+    setup_details_done: bool = False
     #the user's photos in display order; [0] is the profile picture. Read
     #only - photos are changed through /photos/sync, never through here.
     photo_urls: List[str] = []

@@ -274,7 +274,8 @@ def update_user(user_update: schemas.UserUpdate, uid: str = Depends(verified_ema
     #has_photos is deliberately absent: UserUpdate no longer declares it, so
     #pydantic drops it before this runs and a client sending one is ignored
     #rather than obeyed. The photo endpoints set it. See schemas.UserUpdate.
-    for key in ("name", "has_finished_set_up", "show_outside_residence"):
+    for key in ("name", "has_finished_set_up", "setup_details_done",
+                "show_outside_residence"):
         if key in updated_data and updated_data[key] is None:
             del updated_data[key]
 

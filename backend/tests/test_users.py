@@ -186,6 +186,54 @@ class TestSettings:
         ).status_code == 404
 
 
+class TestSetupProgress:
+    """users.setup_details_done: where a half-finished setup picks up again.
+
+    THE ONLY SETUP STEP THE ROW COULD NOT OTHERWISE DESCRIBE. Every question
+    on the profile-details screen is optional, so a user who walked past all
+    of them and one who never reached the screen look identical - and a user
+    who closed the app there was sent back to the age step on the next launch.
+    """
+
+    def test_a_new_account_has_not_passed_it(self, as_signup):
+        client = as_signup("uid-new", "someone@uom.edu.gr")
+        client.post("/users/", json={"name": "Someone"})
+
+        assert client.get("/users/me").json()["setup_details_done"] is False
+
+    def test_passing_it_is_remembered(self, as_signup):
+        #THE WHOLE POINT: written as the screen is left, read back on the
+        #next launch, so the app resumes on the step after it
+        client = as_signup("uid-new", "someone@uom.edu.gr")
+        client.post("/users/", json={"name": "Someone"})
+
+        client.patch("/users/me", json={"setup_details_done": True})
+
+        assert client.get("/users/me").json()["setup_details_done"] is True
+
+    def test_signing_up_cannot_claim_it(self, as_signup):
+        #NOT ON UserBase, so the create body has no such field to send. A
+        #progress flag a request could set at birth is one that eventually
+        #gets trusted for something it was never meant to mean.
+        client = as_signup("uid-new", "someone@uom.edu.gr")
+        client.post("/users/", json={"name": "Someone",
+                                     "setup_details_done": True})
+
+        assert client.get("/users/me").json()["setup_details_done"] is False
+
+    def test_an_explicit_null_is_ignored(self, as_signup):
+        #the column is NOT NULL, so passing a null straight through would be
+        #a 500 from the database rather than a no-op
+        client = as_signup("uid-new", "someone@uom.edu.gr")
+        client.post("/users/", json={"name": "Someone"})
+        client.patch("/users/me", json={"setup_details_done": True})
+
+        response = client.patch("/users/me", json={"setup_details_done": None})
+
+        assert response.status_code == 200
+        assert client.get("/users/me").json()["setup_details_done"] is True
+
+
 class TestBeingSeen:
     """users.last_active, and the endpoint that writes it.
 
