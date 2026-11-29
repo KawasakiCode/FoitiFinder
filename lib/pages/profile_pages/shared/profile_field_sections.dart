@@ -7,11 +7,11 @@
 //field is added to the other one. There is one list of rows now; adding a
 //field here adds it to both places at once.
 //
-//EVERY ROW SAVES ITSELF the moment its dialog or page returns, through
-//PATCH /users/me (saveProfileField), and reverts with a snackbar if the
-//backend refuses. Nothing is held in local state, so there is no save step and
-//no way to lose an answer by leaving the screen - which is exactly what makes
-//these safe to put in setup, where backing out half way is normal.
+//EVERY ROW SAVES ITSELF the moment its editor returns, through a PATCH to
+//the user row (saveProfileField), and reverts with a snackbar if the backend
+//refuses. Nothing is held in local state, so there is no save step and no way
+//to lose an answer by leaving the screen - which is exactly what makes these
+//safe to put in setup, where backing out half way is normal.
 //
 //THEY ARE ALL OPTIONAL. Every column behind them is nullable, nothing
 //validates, and an empty answer is a legitimate answer. Setup can therefore
@@ -20,6 +20,8 @@
 //PHOTOS ARE NOT HERE. They are a batch upload with drag-to-reorder and a
 //save-on-exit, so they only work on a page that owns that state - and setup
 //asks for them on a screen of their own, before this one.
+
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -35,58 +37,14 @@ import 'package:foitifinder/pages/profile_pages/languages_page.dart';
 import 'package:foitifinder/pages/profile_pages/occupation_page.dart';
 import 'package:foitifinder/pages/profile_pages/pronouns_page.dart';
 import 'package:foitifinder/pages/profile_pages/shared/choice_dialog.dart';
-import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/pages/profile_pages/shared/choice_page.dart';
+import 'package:foitifinder/pages/profile_pages/shared/profile_field_chain.dart';
 import 'package:foitifinder/pages/profile_pages/shared/save_profile_field.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/widgets/nav_row.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:provider/provider.dart';
-
-//A CHAIN STEP THAT DOES NOT SLIDE BACKWARDS ON ITS WAY OUT.
-//
-//THE PROBLEM. The chain pops one editor and pushes the next, so pressing Next
-//in Hobbies played the whole back transition - Hobbies sliding right, the list
-//reappearing - and only then slid Traits in. It read as "going back, then
-//forward again" when what happened was "on to the next question".
-//
-//THE FIX IS THE EXIT, NOT THE ENTRANCE. Traits already slides in from the
-//right, which is correct; what was wrong was the 300ms of reverse animation
-//in front of it. So a step leaving via Next takes zero time to leave, and the
-//list is on screen for the single frame between the two. Leaving by Back
-//keeps the normal reverse slide, because that IS going back and should look
-//like it.
-//
-//UNCONDITIONAL, AND NOT FOR WANT OF TRYING. The obvious version asks for
-//zero only while the chain is advancing and keeps the normal slide for Back -
-//and it changes nothing at all, because reverseTransitionDuration is read
-//ONCE, by createAnimationController as the route is pushed, long before any
-//button has been pressed. A getter consulting state set at pop time is never
-//asked again.
-//
-//SO LEAVING A CHAIN STEP BY BACK IS INSTANT TOO. A fair trade: forward is the
-//common case and the one that looked wrong, and snapping back to the list is
-//a reasonable way to leave something you are abandoning.
-class _ChainStepRoute<T> extends MaterialPageRoute<T> {
-  _ChainStepRoute({required super.builder});
-
-  @override
-  Duration get reverseTransitionDuration => Duration.zero;
-}
-
-//Push one editor: an ordinary route for a single edit, a chain step when the
-//next question is going to follow it.
-Future<T?> _pushEditor<T>(
-  BuildContext context,
-  WidgetBuilder builder, {
-  ProfileFieldChain? chain,
-}) => Navigator.push<T>(
-  context,
-  chain == null
-      ? MaterialPageRoute<T>(builder: builder)
-      : _ChainStepRoute<T>(builder: builder),
-);
 
 //the signed-in user, read fresh on every call so a save that has just landed
 //(or just been reverted) is what the rows show
@@ -112,8 +70,9 @@ String _choiceSummary(BuildContext context, ProfileChoice choice) {
   return '${picks.length}';
 }
 
-//Save one choice answer. Skipped when nothing changed, so opening a dialog and
-//closing it again never reaches the backend.
+//Save one choice answer. Skipped when nothing changed, so opening an editor
+//and leaving it again never reaches the backend - which is also what makes
+//"Next without picking anything" the skip.
 Future<void> _saveChoice(
   BuildContext context,
   ProfileChoice choice,
@@ -130,35 +89,50 @@ Future<void> _saveChoice(
   );
 }
 
-//The bio, which saves itself and pops nothing - so unlike every other
-//editor here there is no result to write afterwards.
-Future<void> _openBio(BuildContext context, {ProfileFieldChain? chain}) =>
-    _pushEditor<void>(context, (_) => BioPage(chain: chain), chain: chain);
+//=============================================================================
+//ONE QUESTION = A PAGE, AND WHAT TO DO WITH WHAT IT RETURNS
+//=============================================================================
+//
+//SPLIT IN TWO ON PURPOSE. A question used to be one function that pushed its
+//editor, AWAITED it, and then saved - which welds the save to the
+//navigation, and is exactly why the chain could only move on once the save
+//had come back from the server. Kept apart, the same two halves serve both
+//callers: a single edit pushes the page and saves what it pops; a chain step
+//saves what the page hands over and replaces the page with the next one at
+//the same moment.
+//
+//EVERY SAVE READS ITS CONTEXT BEFORE ANYTHING IS AWAITED (saveProfileField
+//does the same), because in a chain it is called with the LIST's context
+//while the editor that produced the answer is already being replaced.
 
-//Open a tag group: Hobbies & interests, or Traits.
-Future<void> _openGroup(
+class _FieldEditor {
+  const _FieldEditor({required this.page, required this.save, this.dialog});
+
+  /// The editor, built with the answer currently saved.
+  final Widget Function(BuildContext context, ProfileFieldChain? chain) page;
+
+  /// What to do with what [page] returned. Null means there is nothing to
+  /// save, which is also what an untouched page amounts to.
+  final Future<void> Function(BuildContext context, Object? result) save;
+
+  /// Set for the short single-answer questions. Edited on their own they
+  /// open as a dialog, one tap and gone; walked through in a chain they are
+  /// a page like every other step, because a dialog laid over the list would
+  /// put the list back on screen between two questions - the very thing the
+  /// chain exists not to do.
+  final ProfileChoice? dialog;
+}
+
+Future<void> _saveGroup(
   BuildContext context,
-  String groupTitle, {
-  ProfileFieldChain? chain,
-}) async {
+  String groupTitle,
+  Object? result,
+) async {
+  if (result is! Map<String, List<String>>) return;
   final group = interestGroupByTitle(groupTitle);
   final column = kGroupColumns[groupTitle]!;
-  final current = _tagsFor(context, groupTitle);
-
-  final result = await _pushEditor<Map<String, List<String>>>(
-    context,
-    (_) => InterestGroupPage(
-      group: group,
-      //the database has a flat list; the page wants it per section
-      initialSelections: selectionsFromTags(group, current),
-      chain: chain,
-    ),
-    chain: chain,
-  );
-  if (!context.mounted || result == null) return;
-
   final tags = tagsFromSelections(group, result);
-  if (listEquals(tags, current)) return;
+  if (listEquals(tags, _tagsFor(context, groupTitle))) return;
 
   await saveProfileField<List<String>>(
     context,
@@ -171,72 +145,27 @@ Future<void> _openGroup(
   );
 }
 
-//Long lists (religion, political view) get a full page; a dialog would scroll
-//and feel worse than a push.
-Future<void> _openChoicePage(
-  BuildContext context,
-  ProfileChoice choice, {
-  ProfileFieldChain? chain,
-}) async {
-  final result = await _pushEditor<List<String>>(
-    context,
-    (_) => ChoicePage(
-      choice: choice,
-      initialSelected: _user(context).choice(choice.key),
-      chain: chain,
-    ),
-    chain: chain,
-  );
-  if (!context.mounted || result == null) return;
-  await _saveChoice(context, choice, result);
-}
-
-//Short lists (alcohol, smoking, dating intention, kids) answer in one tap, so
-//they open a dialog instead of pushing a whole screen.
-//RETURNS WHETHER IT WAS ANSWERED, which is all a chain needs from a dialog.
-//Unlike the pages below, a dialog has no back arrow and no save-on-exit:
-//dismissing it gives null and answering it gives a list, so the difference
-//between "stop here" and "go on" is already in the result and needs no token.
-Future<bool> _openChoiceDialog(
+Future<void> _saveChoiceResult(
   BuildContext context,
   ProfileChoice choice,
+  Object? result,
 ) async {
-  final result = await showChoiceDialog(
-    context,
-    choice: choice,
-    initialSelected: _user(context).choice(choice.key),
-  );
-  //null means dismissed - leave the answer alone. An empty list means cleared.
-  if (!context.mounted || result == null) return false;
+  if (result is! List<String>) return;
   await _saveChoice(context, choice, result);
-  return true;
 }
 
-//Education and Occupation pop a map of column -> value, which is already a
-//PATCH body. Saved as one request so the page's fields land together.
+//Education and Occupation return a map of column -> value, which is already a
+//PATCH body, saved as one request so the page's fields land together.
 //
 //The empty strings matter: '' is how a cleared free-text field is sent, and
 //the backend turns it back into NULL. A null would be dropped as "unchanged".
-Future<void> _openEducation(
-  BuildContext context, {
-  ProfileFieldChain? chain,
-}) async {
-  final user = _user(context);
-  final result = await _pushEditor<Map<String, dynamic>>(
-    context,
-    (_) => EducationPage(
-      initialMajor: user.major,
-      initialIsCurrentlyStudying: user.isCurrentlyStudying,
-      chain: chain,
-    ),
-    chain: chain,
-  );
-  if (!context.mounted || result == null) return;
-
+Future<void> _saveEducation(BuildContext context, Object? result) async {
+  if (result is! Map<String, dynamic>) return;
   final major = result['major'] as String;
   final studying = result['is_currently_studying'] as bool;
-  if (major == (_user(context).major ?? '') &&
-      studying == (_user(context).isCurrentlyStudying ?? false)) {
+  final user = _user(context);
+  if (major == (user.major ?? '') &&
+      studying == (user.isCurrentlyStudying ?? false)) {
     return;
   }
 
@@ -247,31 +176,17 @@ Future<void> _openEducation(
       major: () => major.isEmpty ? null : major,
       isCurrentlyStudying: () => studying,
     ),
-    value: _user(context),
+    value: user,
     send: (_) => ApiService.patchUser(result),
   );
 }
 
-Future<void> _openOccupation(
-  BuildContext context, {
-  ProfileFieldChain? chain,
-}) async {
-  final user = _user(context);
-  final result = await _pushEditor<Map<String, dynamic>>(
-    context,
-    (_) => OccupationPage(
-      initialJob: user.job,
-      initialVolunteering: user.volunteering,
-      chain: chain,
-    ),
-    chain: chain,
-  );
-  if (!context.mounted || result == null) return;
-
+Future<void> _saveOccupation(BuildContext context, Object? result) async {
+  if (result is! Map<String, dynamic>) return;
   final job = result['job'] as String;
   final volunteering = result['volunteering'] as String;
-  if (job == (_user(context).job ?? '') &&
-      volunteering == (_user(context).volunteering ?? '')) {
+  final user = _user(context);
+  if (job == (user.job ?? '') && volunteering == (user.volunteering ?? '')) {
     return;
   }
 
@@ -282,27 +197,15 @@ Future<void> _openOccupation(
       job: () => job.isEmpty ? null : job,
       volunteering: () => volunteering.isEmpty ? null : volunteering,
     ),
-    value: _user(context),
+    value: user,
     send: (_) => ApiService.patchUser(result),
   );
 }
 
 //Pronouns are one column holding either a picked option or the user's own
-//wording, so this goes through the same path as every other single answer.
-Future<void> _openPronouns(
-  BuildContext context, {
-  ProfileFieldChain? chain,
-}) async {
-  final current = _user(context).choice(kChoicePronouns.key);
-  final result = await _pushEditor<String>(
-    context,
-    (_) => PronounsPage(
-      initialValue: current.isEmpty ? null : current.first,
-      chain: chain,
-    ),
-    chain: chain,
-  );
-  if (!context.mounted || result == null) return;
+//wording, so they go through the same path as every other single answer.
+Future<void> _savePronouns(BuildContext context, Object? result) async {
+  if (result is! String) return;
   await _saveChoice(
     context,
     kChoicePronouns,
@@ -310,17 +213,9 @@ Future<void> _openPronouns(
   );
 }
 
-Future<void> _openLanguages(
-  BuildContext context, {
-  ProfileFieldChain? chain,
-}) async {
-  final current = _user(context).languagesSpoken;
-  final result = await _pushEditor<List<String>>(
-    context,
-    (_) => LanguagesPage(initialSelected: current, chain: chain),
-    chain: chain,
-  );
-  if (!context.mounted || result == null || listEquals(result, current)) return;
+Future<void> _saveLanguages(BuildContext context, Object? result) async {
+  if (result is! List<String>) return;
+  if (listEquals(result, _user(context).languagesSpoken)) return;
 
   await saveProfileField<List<String>>(
     context,
@@ -330,6 +225,101 @@ Future<void> _openLanguages(
     send: (_) => ApiService.patchUser({'languages_spoken': result}),
   );
 }
+
+_FieldEditor _groupEditor(String groupTitle) => _FieldEditor(
+  page: (context, chain) {
+    final group = interestGroupByTitle(groupTitle);
+    return InterestGroupPage(
+      group: group,
+      //the database has a flat list; the page wants it per section
+      initialSelections: selectionsFromTags(
+        group,
+        _tagsFor(context, groupTitle),
+      ),
+      chain: chain,
+    );
+  },
+  save: (context, result) => _saveGroup(context, groupTitle, result),
+);
+
+//Long lists (religion, political view) are always a page; the short ones are
+//a dialog when edited on their own - see _FieldEditor.dialog.
+_FieldEditor _choiceEditor(ProfileChoice choice, {bool short = false}) =>
+    _FieldEditor(
+      page: (context, chain) => ChoicePage(
+        choice: choice,
+        initialSelected: _user(context).choice(choice.key),
+        chain: chain,
+      ),
+      save: (context, result) => _saveChoiceResult(context, choice, result),
+      dialog: short ? choice : null,
+    );
+
+_FieldEditor _editorFor(ProfileField field) => switch (field) {
+  ProfileField.hobbies => _groupEditor(kGroupHobbies),
+  ProfileField.traits => _groupEditor(kGroupTraits),
+
+  //THE BIO SAVES ITSELF and pops nothing, so there is never anything left
+  //over to write afterwards
+  ProfileField.bio => _FieldEditor(
+    page: (_, chain) => BioPage(chain: chain),
+    save: (_, _) async {},
+  ),
+
+  ProfileField.religion => _choiceEditor(kChoiceReligion),
+  ProfileField.politicalView => _choiceEditor(kChoicePoliticalView),
+  ProfileField.alcohol => _choiceEditor(kChoiceAlcohol, short: true),
+  ProfileField.smoking => _choiceEditor(kChoiceSmoking, short: true),
+  ProfileField.datingIntention => _choiceEditor(
+    kChoiceDatingIntention,
+    short: true,
+  ),
+  ProfileField.kids => _choiceEditor(kChoiceKids, short: true),
+  ProfileField.orientation => _choiceEditor(
+    kChoiceSexualOrientation,
+    short: true,
+  ),
+
+  ProfileField.education => _FieldEditor(
+    page: (context, chain) {
+      final user = _user(context);
+      return EducationPage(
+        initialMajor: user.major,
+        initialIsCurrentlyStudying: user.isCurrentlyStudying,
+        chain: chain,
+      );
+    },
+    save: _saveEducation,
+  ),
+  ProfileField.occupation => _FieldEditor(
+    page: (context, chain) {
+      final user = _user(context);
+      return OccupationPage(
+        initialJob: user.job,
+        initialVolunteering: user.volunteering,
+        chain: chain,
+      );
+    },
+    save: _saveOccupation,
+  ),
+  ProfileField.pronouns => _FieldEditor(
+    page: (context, chain) {
+      final current = _user(context).choice(kChoicePronouns.key);
+      return PronounsPage(
+        initialValue: current.isEmpty ? null : current.first,
+        chain: chain,
+      );
+    },
+    save: _savePronouns,
+  ),
+  ProfileField.languages => _FieldEditor(
+    page: (context, chain) => LanguagesPage(
+      initialSelected: _user(context).languagesSpoken,
+      chain: chain,
+    ),
+    save: _saveLanguages,
+  ),
+};
 
 /// Every profile question, in the order the rows below present them.
 ///
@@ -354,99 +344,133 @@ enum ProfileField {
   languages,
 }
 
-/// Open one question's editor and save whatever it returns.
-///
-/// Returns true when the person asked for the NEXT question rather than
-/// simply leaving - see [ProfileFieldChain] for why that cannot be read off
-/// the editor's result.
-Future<bool> openProfileField(
-  BuildContext context,
-  ProfileField field, {
-  bool chained = false,
-}) async {
-  final chain = chained ? ProfileFieldChain() : null;
+/// Open ONE question's editor and save whatever it returns - the Edit
+/// Profile behaviour, where somebody came to change one thing.
+Future<void> openProfileField(BuildContext context, ProfileField field) async {
+  final editor = _editorFor(field);
 
-  switch (field) {
-    case ProfileField.hobbies:
-      await _openGroup(context, kGroupHobbies, chain: chain);
-    case ProfileField.traits:
-      await _openGroup(context, kGroupTraits, chain: chain);
-    case ProfileField.bio:
-      await _openBio(context, chain: chain);
-    case ProfileField.religion:
-      await _openChoicePage(context, kChoiceReligion, chain: chain);
-    case ProfileField.politicalView:
-      await _openChoicePage(context, kChoicePoliticalView, chain: chain);
-    case ProfileField.education:
-      await _openEducation(context, chain: chain);
-    case ProfileField.occupation:
-      await _openOccupation(context, chain: chain);
-    case ProfileField.pronouns:
-      await _openPronouns(context, chain: chain);
-    case ProfileField.languages:
-      await _openLanguages(context, chain: chain);
-
-    //THE DIALOGS ANSWER FOR THEMSELVES. They have no back arrow to confuse
-    //with their save button, so being answered is already the signal.
-    case ProfileField.alcohol:
-      return _openChoiceDialog(context, kChoiceAlcohol);
-    case ProfileField.smoking:
-      return _openChoiceDialog(context, kChoiceSmoking);
-    case ProfileField.datingIntention:
-      return _openChoiceDialog(context, kChoiceDatingIntention);
-    case ProfileField.kids:
-      return _openChoiceDialog(context, kChoiceKids);
-    case ProfileField.orientation:
-      return _openChoiceDialog(context, kChoiceSexualOrientation);
+  final dialog = editor.dialog;
+  if (dialog != null) {
+    final result = await showChoiceDialog(
+      context,
+      choice: dialog,
+      initialSelected: _user(context).choice(dialog.key),
+    );
+    //null means dismissed - leave the answer alone. An empty list means
+    //cleared.
+    if (!context.mounted || result == null) return;
+    await editor.save(context, result);
+    return;
   }
 
-  return chain?.advance ?? false;
+  final result = await Navigator.push<Object?>(
+    context,
+    MaterialPageRoute<Object?>(builder: (_) => editor.page(context, null)),
+  );
+  if (!context.mounted) return;
+  await editor.save(context, result);
 }
 
-/// Walk the questions from [from] to the end, one opening as the last closes.
+/// Walk the questions from [from] to the end, each REPLACING the last.
 ///
-/// HOW SOMEBODY GETS OUT WITHOUT BEING TOLD HOW: Next goes to the next
-/// question, and every other way out of an editor - the back arrow, the
-/// system back, dismissing a dialog - ends the chain and leaves them on the
-/// list they started from. No exit button to find, and no way to be trapped
-/// part way through fourteen optional questions.
+/// FORWARD IS A REPLACEMENT, NEVER A POP AND A PUSH. Next hands the answer to
+/// the chain, which starts saving it and pushReplacement's the following
+/// question in the same frame - so Traits slides in over Hobbies and the list
+/// underneath is never uncovered. The first version popped, waited for the
+/// save to come back, and then pushed, and the list was on screen for the
+/// whole network round trip.
 ///
-/// NOTHING IS PUSHED ON TOP OF ANYTHING. Each editor pops before the next is
-/// pushed, so the stack never grows and Back always means the list rather
-/// than the previous question - which matters because a chain can be started
-/// from any row, not only the first.
-Future<void> runProfileFieldChain(
-  BuildContext context,
-  ProfileField from,
-) async {
+/// BACK ENDS IT. The back arrow and the system back pop the current question
+/// with its answer, which is saved, and the person is on the list they
+/// started from - no exit button to find, and no way to be trapped part way
+/// through fourteen optional questions. The stack is only ever the list plus
+/// one question, so Back always means the list.
+///
+/// AFTER THE LAST QUESTION, [onFinished] - setup uses it to go straight on to
+/// the date preferences, instead of leaving somebody on the list to scroll
+/// down and find Continue. Without one, the chain simply returns to the list.
+void runProfileFieldChain(
+  BuildContext listContext,
+  ProfileField from, {
+  ProfileFieldChainFinished? onFinished,
+}) {
+  Navigator.push(
+    listContext,
+    _chainStep(listContext, ProfileField.values.indexOf(from), onFinished),
+  );
+}
+
+Route<Object?> _chainStep(
+  BuildContext listContext,
+  int index,
+  ProfileFieldChainFinished? onFinished,
+) {
   final fields = ProfileField.values;
-  for (var i = fields.indexOf(from); i < fields.length; i++) {
-    if (!context.mounted) return;
-    final wantsNext = await openProfileField(context, fields[i], chained: true);
-    if (!wantsNext) return;
-  }
-}
+  final editor = _editorFor(fields[index]);
 
-//One row's tap: the whole chain during setup, one question from Edit Profile.
-Future<void> _tap(BuildContext context, ProfileField field, bool chain) => chain
-    ? runProfileFieldChain(context, field)
-    : openProfileField(context, field);
+  final chain = ProfileFieldChain(
+    next: (pageContext, result) {
+      //SAVED AGAINST THE LIST, not the page: the page is about to be
+      //replaced, and the list is still underneath for the whole chain.
+      //Not awaited - waiting here is precisely what made the list show.
+      unawaited(editor.save(listContext, result));
+
+      if (index + 1 < fields.length) {
+        Navigator.pushReplacement(
+          pageContext,
+          _chainStep(listContext, index + 1, onFinished),
+        );
+      } else if (onFinished != null) {
+        onFinished(pageContext);
+      } else {
+        Navigator.pop(pageContext);
+      }
+    },
+  );
+
+  final route = MaterialPageRoute<Object?>(
+    builder: (_) => editor.page(listContext, chain),
+  );
+
+  //THE BACK PATH. A page left by Back pops with its answer; a page left by
+  //Next is replaced with NO result - so this only ever sees a value when the
+  //person backed out, and the answer they gave on the way out is not lost.
+  //It can never save twice: Next has already saved, and a replaced route
+  //completes with null.
+  route.popped.then((result) {
+    if (result != null && listContext.mounted) {
+      unawaited(editor.save(listContext, result));
+    }
+  });
+
+  return route;
+}
 
 /// Every profile row Edit Profile shows below the photo grid, in order.
 ///
 /// Returned as a LIST rather than one widget because both callers feed it to
 /// [SliverStagger], which animates its children in one at a time - handing it
 /// a single Column would make the whole block arrive as one lump.
-/// [chain] makes each row start a walk through the remaining questions
-/// rather than opening just that one - setup wants the walk, Edit Profile
-/// wants the single edit it was asked for.
-List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
+///
+/// [chain] makes each row start a walk through the remaining questions rather
+/// than opening just that one - setup wants the walk, Edit Profile wants the
+/// single edit it was asked for. [onChainFinished] is where a walk that
+/// reaches the end goes next.
+List<Widget> profileFieldSections(
+  BuildContext context, {
+  bool chain = false,
+  ProfileFieldChainFinished? onChainFinished,
+}) {
   //SUBSCRIBE HERE, not in each caller. Every row shows a value that its own
-  //dialog writes, so a screen that forgot to listen would display stale
+  //editor writes, so a screen that forgot to listen would display stale
   //answers with nothing to indicate it - the kind of bug found months later.
   Provider.of<ProfileProvider>(context);
   final text = AppLocalizations.of(context)!;
   final user = _user(context);
+
+  void tap(ProfileField field) => chain
+      ? runProfileFieldChain(context, field, onFinished: onChainFinished)
+      : unawaited(openProfileField(context, field));
 
   return [
     //======================= MY PERSONALITY =======================
@@ -463,13 +487,13 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
             trailing: _pickCount(context, title) == 0
                 ? ''
                 : '${_pickCount(context, title)}',
-            onTap: () => _tap(context, field, chain),
+            onTap: () => tap(field),
           ),
         //Bio saves itself on its own page, so there is nothing to summarise
         //on the row
         NavRow(
           label: catalogueLabel(text, kGroupBio),
-          onTap: () => _tap(context, ProfileField.bio, chain),
+          onTap: () => tap(ProfileField.bio),
         ),
       ],
     ),
@@ -486,8 +510,7 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
           NavRow(
             label: catalogueLabel(text, choice.title),
             trailing: _choiceSummary(context, choice),
-            //16 and 18 options: too many for a dialog
-            onTap: () => _tap(context, field, chain),
+            onTap: () => tap(field),
           ),
       ],
     ),
@@ -504,7 +527,7 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
           NavRow(
             label: catalogueLabel(text, choice.title),
             trailing: _choiceSummary(context, choice),
-            onTap: () => _tap(context, field, chain),
+            onTap: () => tap(field),
           ),
       ],
     ),
@@ -521,7 +544,7 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
           NavRow(
             label: catalogueLabel(text, choice.title),
             trailing: _choiceSummary(context, choice),
-            onTap: () => _tap(context, field, chain),
+            onTap: () => tap(field),
           ),
       ],
     ),
@@ -537,12 +560,12 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
         NavRow(
           label: text.education,
           trailing: user.major ?? '',
-          onTap: () => _tap(context, ProfileField.education, chain),
+          onTap: () => tap(ProfileField.education),
         ),
         NavRow(
           label: text.occupation,
           trailing: user.job ?? '',
-          onTap: () => _tap(context, ProfileField.occupation, chain),
+          onTap: () => tap(ProfileField.occupation),
         ),
       ],
     ),
@@ -555,21 +578,19 @@ List<Widget> profileFieldSections(BuildContext context, {bool chain = false}) {
         NavRow(
           label: catalogueLabel(text, kChoicePronouns.title),
           trailing: _choiceSummary(context, kChoicePronouns),
-          onTap: () => _tap(context, ProfileField.pronouns, chain),
+          onTap: () => tap(ProfileField.pronouns),
         ),
-        //one answer, five options: a dialog like the habits rather than a
-        //whole screen
         NavRow(
           label: catalogueLabel(text, kChoiceSexualOrientation.title),
           trailing: _choiceSummary(context, kChoiceSexualOrientation),
-          onTap: () => _tap(context, ProfileField.orientation, chain),
+          onTap: () => tap(ProfileField.orientation),
         ),
         NavRow(
           label: text.languagesSpoken,
           trailing: user.languagesSpoken.isEmpty
               ? ''
               : '${user.languagesSpoken.length}',
-          onTap: () => _tap(context, ProfileField.languages, chain),
+          onTap: () => tap(ProfileField.languages),
         ),
       ],
     ),

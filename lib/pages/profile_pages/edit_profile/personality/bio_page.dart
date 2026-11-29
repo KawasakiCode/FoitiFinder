@@ -45,8 +45,10 @@ class _BioPageState extends State<BioPage> {
   @override
   void initState() {
     super.initState();
-    final user =
-        Provider.of<ProfileProvider>(context, listen: false).currentUser;
+    final user = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    ).currentUser;
     _originalBio = user?.bio ?? '';
     _controller = TextEditingController(text: _originalBio);
   }
@@ -64,8 +66,10 @@ class _BioPageState extends State<BioPage> {
   Future<bool> _save() async {
     if (_saved || !_hasChanges) return true;
 
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
+    final profileProvider = Provider.of<ProfileProvider>(
+      context,
+      listen: false,
+    );
     final uid = profileProvider.currentUser?.uid;
     //no signed-in profile to attach the bio to - nothing to save, and leaving
     //is still correct
@@ -102,9 +106,20 @@ class _BioPageState extends State<BioPage> {
     Navigator.pop(context);
   }
 
+  //THE BUTTON: Save on its own, Next in a chain. The bio writes itself, so
+  //unlike every other editor there is no answer to hand over - only the
+  //instruction to move on, once the save has actually landed. A failed save
+  //keeps the page up with its snackbar rather than walking on and losing it.
+  Future<void> _saveAndContinue() async {
+    final chain = widget.chain;
+    if (chain == null) return _saveAndExit();
+    final ok = await _save();
+    if (!ok || !mounted) return;
+    chain.next(context, null);
+  }
+
   @override
   Widget build(BuildContext context) {
-
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: PopScope(
@@ -142,10 +157,7 @@ class _BioPageState extends State<BioPage> {
             ),
             bottomBar: PrimaryButton(
               label: widget.chain == null ? text.save : text.next,
-              onPressed: () {
-                widget.chain?.advance = true;
-                _saveAndExit();
-              },
+              onPressed: _saveAndContinue,
             ),
           ),
         ),

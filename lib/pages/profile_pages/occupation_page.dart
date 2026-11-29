@@ -42,8 +42,9 @@ class _OccupationPageState extends State<OccupationPage> {
   void initState() {
     super.initState();
     _jobController = TextEditingController(text: widget.initialJob ?? '');
-    _volunteeringController =
-        TextEditingController(text: widget.initialVolunteering ?? '');
+    _volunteeringController = TextEditingController(
+      text: widget.initialVolunteering ?? '',
+    );
   }
 
   @override
@@ -54,13 +55,12 @@ class _OccupationPageState extends State<OccupationPage> {
   }
 
   Map<String, dynamic> get _result => {
-        'job': _jobController.text.trim(),
-        'volunteering': _volunteeringController.text.trim(),
-      };
+    'job': _jobController.text.trim(),
+    'volunteering': _volunteeringController.text.trim(),
+  };
 
   @override
   Widget build(BuildContext context) {
-
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: PopScope(
@@ -104,8 +104,15 @@ class _OccupationPageState extends State<OccupationPage> {
           bottomBar: PrimaryButton(
             label: widget.chain == null ? text.save : text.next,
             onPressed: () {
-              widget.chain?.advance = true;
-              Navigator.pop(context, _result);
+              //IN A CHAIN THE ANSWER IS HANDED OVER, not popped with: the chain
+              //replaces this page with the next question so the list never shows
+              //in between. See ProfileFieldChain.
+              final chain = widget.chain;
+              if (chain != null) {
+                chain.next(context, _result);
+              } else {
+                Navigator.pop(context, _result);
+              }
             },
           ),
         ),

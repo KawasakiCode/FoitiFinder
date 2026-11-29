@@ -72,9 +72,9 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
   //every pick in the group, across all its sections - this is what the shared
   //budget is measured against
   int get groupCount => widget.group.sections.fold(
-        0,
-        (sum, section) => sum + picksIn(section).length,
-      );
+    0,
+    (sum, section) => sum + picksIn(section).length,
+  );
 
   bool isSelected(InterestSection section, String option) =>
       picksIn(section).contains(option);
@@ -86,7 +86,8 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
     final picks = picksIn(section);
     if (section.maxSelections == 1 && picks.isNotEmpty) return false;
     //the tighter of the two limits wins
-    if (section.maxSelections != null && picks.length >= section.maxSelections!) {
+    if (section.maxSelections != null &&
+        picks.length >= section.maxSelections!) {
       return true;
     }
     final shared = widget.group.sharedMax;
@@ -124,10 +125,10 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
 
   //the picks, with empty sections dropped so the caller never stores noise
   Map<String, List<String>> get _result => {
-        for (final entry in _selected.entries)
-          if (entry.value.isNotEmpty)
-            entry.key: List<String>.unmodifiable(entry.value),
-      };
+    for (final entry in _selected.entries)
+      if (entry.value.isNotEmpty)
+        entry.key: List<String>.unmodifiable(entry.value),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -151,10 +152,7 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: Center(
-                  child: Text(
-                    '$groupCount/$shared',
-                    style: mutedText(context),
-                  ),
+                  child: Text('$groupCount/$shared', style: mutedText(context)),
                 ),
               ),
           ],
@@ -188,8 +186,15 @@ class _InterestGroupPageState extends State<InterestGroupPage> {
               ? text.next
               : (groupCount == 0 ? text.save : text.saveSelected(groupCount)),
           onPressed: () {
-            widget.chain?.advance = true;
-            Navigator.pop(context, _result);
+            //IN A CHAIN THE ANSWER IS HANDED OVER, not popped with: the chain
+            //replaces this page with the next question so the list never shows
+            //in between. See ProfileFieldChain.
+            final chain = widget.chain;
+            if (chain != null) {
+              chain.next(context, _result);
+            } else {
+              Navigator.pop(context, _result);
+            }
           },
         ),
       ),
@@ -207,7 +212,6 @@ class _SectionBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -241,8 +245,8 @@ class _SectionBlock extends StatelessWidget {
                 selected: state.isSelected(section, option),
                 //greyed out once there's no room left, but still tappable to
                 //deselect if it's one of the picked ones
-                dimmed: state.isFull(section) &&
-                    !state.isSelected(section, option),
+                dimmed:
+                    state.isFull(section) && !state.isSelected(section, option),
                 onTap: () => state._toggle(section, option),
               ),
           ],

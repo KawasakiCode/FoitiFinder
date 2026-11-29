@@ -65,9 +65,9 @@ class _EducationPageState extends State<EducationPage> {
       universityNameForEmail(FirebaseAuth.instance.currentUser?.email);
 
   Map<String, dynamic> get _result => {
-        'major': _majorController.text.trim(),
-        'is_currently_studying': _isCurrentlyStudying,
-      };
+    'major': _majorController.text.trim(),
+    'is_currently_studying': _isCurrentlyStudying,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +134,15 @@ class _EducationPageState extends State<EducationPage> {
           bottomBar: PrimaryButton(
             label: widget.chain == null ? text.save : text.next,
             onPressed: () {
-              widget.chain?.advance = true;
-              Navigator.pop(context, _result);
+              //IN A CHAIN THE ANSWER IS HANDED OVER, not popped with: the chain
+              //replaces this page with the next question so the list never shows
+              //in between. See ProfileFieldChain.
+              final chain = widget.chain;
+              if (chain != null) {
+                chain.next(context, _result);
+              } else {
+                Navigator.pop(context, _result);
+              }
             },
           ),
         ),

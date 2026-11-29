@@ -107,8 +107,10 @@ Future<void> openRow(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-String groupOnScreen(WidgetTester tester) =>
-    tester.widget<InterestGroupPage>(find.byType(InterestGroupPage)).group.title;
+String groupOnScreen(WidgetTester tester) => tester
+    .widget<InterestGroupPage>(find.byType(InterestGroupPage))
+    .group
+    .title;
 
 void main() {
   setUpAll(() async {
@@ -142,41 +144,49 @@ void main() {
       expect(groupOnScreen(tester), kGroupTraits);
     });
 
-    testWidgets('and it arrives without sliding back to the list first', (
+    testWidgets('the list never comes back between two questions', (
       tester,
     ) async {
-      //THE BUG THIS CATCHES, which is a timing one. The chain pops one editor
-      //and pushes the next, so Next used to play the whole 300ms REVERSE
-      //transition - Hobbies sliding right, the list reappearing - before
-      //Traits slid in. It read as "back, then forward" for something that is
-      //only ever forward.
+      //THE BUG, AND WHY TWO TESTS OF IT PASSED WHILE THE PHONE BOUNCED. The
+      //chain popped one editor, WAITED FOR ITS ANSWER TO SAVE, and only then
+      //pushed the next - so for the whole network round trip the list was
+      //back on screen, and Next read as "back to the list, then forward".
+      //The first test picked nothing, so nothing was saved and nothing was
+      //waited on. The second measured frames, and in a test the save fails
+      //in microseconds, so the next question arrived before any frame could
+      //see the gap. Both passed against the broken design.
       //
-      //A step left via Next now takes zero time to leave, so the next
-      //question is on screen almost at once. Sixty milliseconds in, the old
-      //behaviour was still sliding Hobbies away and had pushed nothing.
+      //SO THIS CHECKS THE STRUCTURE, NOT THE CLOCK: whether the list's route
+      //ever becomes the top of the stack between two questions. A pop puts
+      //it on top at once, however fast the save is afterwards; a replacement
+      //never does. It also picks a hobby, so a save really is in flight.
+      bool listOnTop() => ModalRoute.of(
+        tester.element(find.byType(_Host, skipOffstage: false)),
+      )!.isCurrent;
+
       await pumpRows(tester, chain: true);
       await openRow(tester, catalogueLabel(en, kGroupHobbies));
 
-      await tester.tap(find.text(en.next));
-      //TWO FRAMES, AND THAT IS THE WHOLE TRANSITION NOW: one for the finished
-      //step to leave, one to build what replaces it. A single
-      //pump(Duration(milliseconds: 60)) does NOT do it, and not for want of
-      //time - pump advances the clock but builds one frame, and this needs
-      //two.
+      final hobby = interestGroupByTitle(
+        kGroupHobbies,
+      ).sections.first.options.first;
+      await tester.tap(find.text(catalogueLabel(en, hobby)));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
+      expect(listOnTop(), isFalse);
 
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is InterestGroupPage && w.group.title == kGroupTraits,
-        ),
-        findsOneWidget,
-        reason: 'the next question should already be on its way in',
-      );
-      //and the one just finished is not still sliding away behind it
-      expect(find.byType(InterestGroupPage), findsOneWidget);
+      await tester.tap(find.text(en.next));
+      expect(listOnTop(), isFalse, reason: 'the list came back on Next');
+      for (var frame = 1; frame <= 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(
+          listOnTop(),
+          isFalse,
+          reason: 'the list was back at frame $frame',
+        );
+      }
 
       await tester.pumpAndSettle();
+      expect(groupOnScreen(tester), kGroupTraits);
     });
 
     testWidgets('Back ends the chain and returns to the list', (tester) async {

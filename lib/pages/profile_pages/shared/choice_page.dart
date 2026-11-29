@@ -166,8 +166,15 @@ class _ChoicePageState extends State<ChoicePage> {
         bottomBar: PrimaryButton(
           label: widget.chain == null ? text.save : text.next,
           onPressed: () {
-            widget.chain?.advance = true;
-            Navigator.pop(context, List<String>.unmodifiable(_selected));
+            //IN A CHAIN THE ANSWER IS HANDED OVER, not popped with: the chain
+            //replaces this page with the next question so the list never shows
+            //in between. See ProfileFieldChain.
+            final chain = widget.chain;
+            if (chain != null) {
+              chain.next(context, List<String>.unmodifiable(_selected));
+            } else {
+              Navigator.pop(context, List<String>.unmodifiable(_selected));
+            }
           },
         ),
       ),

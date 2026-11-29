@@ -177,8 +177,15 @@ class _PronounsPageState extends State<PronounsPage> {
         bottomBar: PrimaryButton(
           label: widget.chain == null ? text.save : text.next,
           onPressed: () {
-            widget.chain?.advance = true;
-            Navigator.pop(context, _value);
+            //IN A CHAIN THE ANSWER IS HANDED OVER, not popped with: the chain
+            //replaces this page with the next question so the list never shows
+            //in between. See ProfileFieldChain.
+            final chain = widget.chain;
+            if (chain != null) {
+              chain.next(context, _value);
+            } else {
+              Navigator.pop(context, _value);
+            }
           },
         ),
       ),
