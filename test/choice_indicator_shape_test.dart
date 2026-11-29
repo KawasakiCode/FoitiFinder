@@ -12,6 +12,20 @@ import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/pages/profile_pages/shared/choice_dialog.dart';
 import 'package:foitifinder/theme/app_theme.dart';
 
+//NO REAL QUESTION IS MULTI-ANSWER ANY MORE. The four date preferences were
+//the last, and are single-answer now - but the dialog still supports the mode,
+//and round checkboxes still draw the lists that genuinely take several answers
+//(languages, who you are interested in). So the multi case is checked with a
+//question of its own rather than by borrowing a real one that has moved on.
+const ProfileChoice _multiAnswer = ProfileChoice(
+  key: 'test_multi',
+  title: 'Alcohol',
+  subtitle: 'What do you want?',
+  mode: ChoiceMode.multi,
+  options: kFrequencyOptions,
+);
+
+
 //a page with one button that opens the choice dialog for [choice]
 Future<void> _openDialog(
   WidgetTester tester,
@@ -47,10 +61,10 @@ void main() {
       });
 
       testWidgets('multi-answer dialog draws round checkboxes', (tester) async {
-        await _openDialog(tester, entry.value, kPrefAlcohol);
+        await _openDialog(tester, entry.value, _multiAnswer);
 
         final boxes = find.byType(Checkbox);
-        expect(boxes, findsNWidgets(kPrefAlcohol.options.length));
+        expect(boxes, findsNWidgets(_multiAnswer.options.length));
         //the shape the Checkbox actually resolves: its own, else the theme's
         final checkbox = tester.widget<Checkbox>(boxes.first);
         final resolved = checkbox.shape ??

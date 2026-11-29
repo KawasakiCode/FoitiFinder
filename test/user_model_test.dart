@@ -7,6 +7,20 @@ import 'package:foitifinder/constants/interest_catalogue.dart';
 import 'package:foitifinder/constants/profile_options.dart';
 import 'package:foitifinder/models/user_model.dart';
 
+//NO REAL QUESTION IS MULTI-ANSWER ANY MORE. The four date preferences were
+//the last, and are single-answer now - but the dialog still supports the mode,
+//and round checkboxes still draw the lists that genuinely take several answers
+//(languages, who you are interested in). So the multi case is checked with a
+//question of its own rather than by borrowing a real one that has moved on.
+const ProfileChoice _multiAnswer = ProfileChoice(
+  key: 'test_multi',
+  title: 'Alcohol',
+  subtitle: 'What do you want?',
+  mode: ChoiceMode.multi,
+  options: kFrequencyOptions,
+);
+
+
 void main() {
   final backendJson = <String, dynamic>{
     'firebase_uid': 'uid',
@@ -81,7 +95,7 @@ void main() {
   test('PATCH body: single answer is a string, cleared is empty string', () {
     expect(choiceToJson(kChoiceAlcohol, ['Never']), 'Never');
     expect(choiceToJson(kChoiceAlcohol, []), '');
-    expect(choiceToJson(kPrefAlcohol, ['Never', 'Sometimes']),
+    expect(choiceToJson(_multiAnswer, ['Never', 'Sometimes']),
         ['Never', 'Sometimes']);
   });
 

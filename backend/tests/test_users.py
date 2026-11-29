@@ -186,6 +186,47 @@ class TestSettings:
         ).status_code == 404
 
 
+class TestDatePreferencesAreOneAnswer:
+    """The four "what do you want?" preferences take one answer, or none.
+
+    They used to take several, which is how somebody could want a partner
+    looking for "something casual" and "something serious" at the same time.
+    """
+
+    def test_one_answer_is_kept(self, as_user, make_user):
+        me = make_user(name="Me")
+        as_user(me).patch("/users/me",
+                          json={"preferred_dating_intention": ["Something serious"]})
+
+        body = as_user(me).get("/users/me").json()
+        assert body["preferred_dating_intention"] == ["Something serious"]
+
+    def test_two_answers_are_refused(self, as_user, make_user):
+        #A RULE, NOT A HABIT OF ONE CLIENT: the app only ever sends one, and
+        #this is what stops anything else sending two
+        me = make_user(name="Me")
+        response = as_user(me).patch(
+            "/users/me",
+            json={"preferred_smoking": ["Never", "Yes"]},
+        )
+        assert response.status_code == 422
+
+    def test_and_a_refused_edit_leaves_the_old_answer(self, as_user, make_user):
+        me = make_user(name="Me")
+        as_user(me).patch("/users/me", json={"preferred_kids": ["I want kids"]})
+        as_user(me).patch("/users/me",
+                          json={"preferred_kids": ["I want kids", "I don't want kids"]})
+
+        assert as_user(me).get("/users/me").json()["preferred_kids"] == ["I want kids"]
+
+    def test_no_answer_still_means_no_preference(self, as_user, make_user):
+        me = make_user(name="Me")
+        as_user(me).patch("/users/me", json={"preferred_alcohol": ["Never"]})
+        as_user(me).patch("/users/me", json={"preferred_alcohol": []})
+
+        assert as_user(me).get("/users/me").json()["preferred_alcohol"] == []
+
+
 class TestSetupProgress:
     """users.setup_details_done: where a half-finished setup picks up again.
 

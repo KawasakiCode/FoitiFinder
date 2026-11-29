@@ -111,10 +111,21 @@ class UserUpdate(BaseModel):
     languages_spoken: List[str] | None = None
 
     #---- date preferences ----
-    preferred_alcohol: List[str] | None = None
-    preferred_smoking: List[str] | None = None
-    preferred_dating_intention: List[str] | None = None
-    preferred_kids: List[str] | None = None
+    #ONE ANSWER EACH, THOUGH THE COLUMNS ARE ARRAYS. These were multi-select
+    #- "fine with a partner who drinks Never OR Sometimes" - and the product
+    #decision since is that a preference is one answer, the same as the
+    #profile question it mirrors: wanting "something casual" and "something
+    #serious" at once reads as a contradiction, not as openness. Picking
+    #nothing still means no preference.
+    #
+    #Enforced HERE, not only in the app, so it is a rule and not a habit of
+    #one client. The column type stays text[]: nothing reads these yet, so a
+    #migration to text would buy nothing but risk, and a stored list of
+    #length one is exactly what the app already sends.
+    preferred_alcohol: List[str] | None = Field(default=None, max_length=1)
+    preferred_smoking: List[str] | None = Field(default=None, max_length=1)
+    preferred_dating_intention: List[str] | None = Field(default=None, max_length=1)
+    preferred_kids: List[str] | None = Field(default=None, max_length=1)
     preferred_languages: List[str] | None = None
     show_outside_residence: bool | None = None
 

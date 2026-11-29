@@ -99,15 +99,25 @@ const ProfileChoice kChoiceKids = ProfileChoice(
 //Same titles and answers as the profile questions above, asked as "what do
 //you want?" instead of "what are you?".
 //
-//MULTI-select, unlike the profile side: someone can be fine with a partner who
-//drinks "Never" OR "Sometimes". Picking nothing means no preference at all.
+//ONE ANSWER, like the profile side. These used to be multi-select - "fine
+//with a partner who drinks Never OR Sometimes" - and that was reversed on
+//purpose: it let somebody want a partner looking for "something casual" and
+//"something serious" at once, and drawn with the app's round checkboxes it
+//looked like a radio list that had stopped being exclusive. Picking nothing
+//still means no preference at all.
 //
-//The keys are the backend columns (text[] arrays).
+//THE COLUMNS ARE STILL ARRAYS (text[]), holding one answer or none - the
+//backend refuses two (schemas.UserUpdate). Which is why the date preferences
+//page sends the picks as a LIST and not through choiceToJson: choiceToJson
+//turns a single answer into a string, and a string sent to an array column is
+//a 422.
+//
+//The keys are the backend columns.
 const ProfileChoice kPrefAlcohol = ProfileChoice(
   key: 'preferred_alcohol',
   title: 'Alcohol',
   subtitle: 'What do you want?',
-  mode: ChoiceMode.multi,
+  mode: ChoiceMode.single,
   options: kFrequencyOptions,
 );
 
@@ -115,7 +125,7 @@ const ProfileChoice kPrefSmoking = ProfileChoice(
   key: 'preferred_smoking',
   title: 'Smoking',
   subtitle: 'What do you want?',
-  mode: ChoiceMode.multi,
+  mode: ChoiceMode.single,
   options: kFrequencyOptions,
 );
 
@@ -123,7 +133,7 @@ const ProfileChoice kPrefDatingIntention = ProfileChoice(
   key: 'preferred_dating_intention',
   title: 'Dating intention',
   subtitle: 'What do you want?',
-  mode: ChoiceMode.multi,
+  mode: ChoiceMode.single,
   options: kDatingIntentionOptions,
 );
 
@@ -131,7 +141,7 @@ const ProfileChoice kPrefKids = ProfileChoice(
   key: 'preferred_kids',
   title: 'Kids',
   subtitle: 'What do you want?',
-  mode: ChoiceMode.multi,
+  mode: ChoiceMode.single,
   options: kKidsOptions,
 );
 

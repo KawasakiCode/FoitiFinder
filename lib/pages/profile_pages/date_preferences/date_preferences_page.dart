@@ -210,7 +210,10 @@ class _DatePreferencesPageState extends State<DatePreferencesPage> {
       read: (u) => u.choice(choice.key),
       write: (u, value) => u.withChoice(choice.key, value),
       value: result,
-      //all four are multi-select, so always the list itself
+      //A LIST, NOT choiceToJson, although all four are single-answer now.
+      //The columns are text[] arrays holding one answer or none, and
+      //choiceToJson would turn a single answer into a string - which the
+      //backend refuses for an array. See kPrefAlcohol.
       send: (_) => ApiService.patchUser({choice.key: result}),
     );
   }
