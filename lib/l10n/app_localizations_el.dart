@@ -257,6 +257,9 @@ class AppLocalizationsEl extends AppLocalizations {
   String get addBio => 'Πρόσθεσε το βιογραφικό σου';
 
   @override
+  String get addHeight => 'Πρόσθεσε το ύψος σου';
+
+  @override
   String get addGender => 'Επίλεξε το φύλο σου';
 
   @override

@@ -252,6 +252,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addBio => 'Add your bio';
 
   @override
+  String get addHeight => 'Add your height';
+
+  @override
   String get addGender => 'Select your gender';
 
   @override

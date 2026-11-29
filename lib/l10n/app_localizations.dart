@@ -548,6 +548,12 @@ abstract class AppLocalizations {
   /// **'Add your bio'**
   String get addBio;
 
+  /// No description provided for @addHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your height'**
+  String get addHeight;
+
   /// No description provided for @addGender.
   ///
   /// In en, this message translates to:

@@ -9,11 +9,13 @@
 //launch here next time
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/wrappers/setup_steps.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/utils/age.dart';
+import 'package:foitifinder/utils/height.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/widgets/nav_row.dart';
@@ -46,6 +48,13 @@ class _SetUpPageState extends State<SetUpPage> {
   final GlobalKey _ageFieldKey = GlobalKey();
   DateTime? _birthday;
 
+  //HEIGHT: asked here because it is one of the four things the feed filters
+  //on in SQL, alongside age, gender and language. Optional, unlike the age -
+  //an empty box is a fine answer, a typo is not.
+  late final TextEditingController _heightController;
+  bool _heightRefused = false;
+  final GlobalKey _heightFieldKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +64,41 @@ class _SetUpPageState extends State<SetUpPage> {
     ).currentUser!;
 
     _birthday = user.birthday;
+    //prefilled for somebody who came Back from the next step: the height
+    //they gave is already saved, and an empty box would look like it was lost
+    _heightController = TextEditingController(
+      text: user.heightCm?.toString() ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _heightController.dispose();
+    super.dispose();
+  }
+
+  //What the height box holds: no answer (valid, null), a height (valid, cm),
+  //or something that cannot be one (not valid).
+  ({bool valid, int? cm}) _readHeight() {
+    final input = _heightController.text.trim();
+    if (input.isEmpty) return (valid: true, cm: null);
+    final cm = validHeightCm(input);
+    return (valid: cm != null, cm: cm);
+  }
+
+  //SAME TREATMENT AS A MISSING AGE: point at the field rather than raise a
+  //message somewhere else. Only a typo gets here - an empty box is allowed.
+  void _refuseHeight() {
+    setState(() => _heightRefused = true);
+    final fieldContext = _heightFieldKey.currentContext;
+    if (fieldContext != null) {
+      Scrollable.ensureVisible(
+        fieldContext,
+        duration: AppMotion.base,
+        curve: AppMotion.standard,
+        alignment: 0.1,
+      );
+    }
   }
 
   //Pick a birthday. Bounded at 18 years ago so an under-age date cannot be
@@ -123,13 +167,22 @@ class _SetUpPageState extends State<SetUpPage> {
 
     if (!_hasBirthday()) return;
 
-    DateTime? newBirthday;
-
-    //the picker cannot return an out of range date, so there is nothing left
-    //to validate here - only whether it changed
-    if (_birthday != user.birthday) {
-      newBirthday = _birthday;
+    final height = _readHeight();
+    if (!height.valid) {
+      _refuseHeight();
+      return;
     }
+
+    //ONLY WHAT CHANGED, as one PATCH. The picker cannot return an out of
+    //range date and the height has just been checked, so there is nothing
+    //left to validate. A height of null IS sent when one was saved before
+    //and the box is now empty - patchUser sends nulls, which is how a
+    //cleared height reaches the database (updateUserData would drop it).
+    final fields = <String, dynamic>{
+      if (_birthday != user.birthday)
+        'birthday': _birthday!.toIso8601String().split('T').first,
+      if (height.cm != user.heightCm) 'height_cm': height.cm,
+    };
 
     setState(() {
       _isLoading = true;
@@ -149,9 +202,7 @@ class _SetUpPageState extends State<SetUpPage> {
     //the loading overlay still up - the same frozen-spinner failure as the
     //Allow button on the notifications screen.
     try {
-      if (newBirthday != null) {
-        await ApiService.updateUserData(uid: user.uid, birthday: newBirthday);
-      }
+      await ApiService.patchUser(fields);
       await settings.confirmOnSetUp();
     } catch (_) {
       if (!mounted) return;
@@ -166,18 +217,23 @@ class _SetUpPageState extends State<SetUpPage> {
     setState(() {
       _isLoading = false;
     });
-    _onToTheNextStep();
+    _onToTheNextStep(heightCm: height.cm);
   }
 
   //THE AGE IS WHAT MARKS THIS STEP DONE (setup_steps.dart), so it goes into
   //the cached profile before moving on. Without it the shared rule would
   //read "no birthday" and send the person straight back here - and so would
   //the next launch, which is how the photo step came back after a restart.
+  //The height goes in too, when one was given, so the profile and the next
+  //screens show it at once.
   //
   //THIS SCREEN STAYS UNDERNEATH, the one place in setup that does: Back
   //from the profile questions returns here with the date still filled in.
-  void _onToTheNextStep() {
-    context.read<ProfileProvider>().updateLocalUser(birthday: _birthday);
+  void _onToTheNextStep({int? heightCm}) {
+    context.read<ProfileProvider>().updateLocalUser(
+      birthday: _birthday,
+      heightCm: heightCm,
+    );
     continueSetup(context, keepThisPage: true);
   }
 
@@ -286,6 +342,37 @@ class _SetUpPageState extends State<SetUpPage> {
                           ),
                         ),
                       ),
+                    ),
+                  ),
+                  //Height
+                  SectionHeader(text.addHeight),
+                  Padding(
+                    key: _heightFieldKey,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      controller: _heightController,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      //digits only and three of them, the same box as Account
+                      //Settings: "1,80" and "180cm" cannot even be typed
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(3),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: text.height,
+                        suffixText: text.cm,
+                        errorText: _heightRefused
+                            ? text.invalidHeight(kMinHeightCm, kMaxHeightCm)
+                            : null,
+                        errorMaxLines: 2,
+                      ),
+                      //the complaint goes the moment they start fixing it
+                      onChanged: (_) {
+                        if (_heightRefused) {
+                          setState(() => _heightRefused = false);
+                        }
+                      },
                     ),
                   ),
                   //NO BIO HERE. The next step asks for it on a page of its

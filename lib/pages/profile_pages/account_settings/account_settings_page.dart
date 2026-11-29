@@ -41,18 +41,13 @@ import 'package:foitifinder/pages/profile_pages/shared/prefecture_dialog.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/utils/age.dart';
+import 'package:foitifinder/utils/height.dart';
 import 'package:foitifinder/utils/instagram_handle.dart';
 import 'package:foitifinder/widgets/app_dialog.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/widgets/nav_row.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:provider/provider.dart';
-
-//Height is a plain number box instead of a slider, precisely so people outside
-//a slider's range (Breeze's is 130-220) can still enter their real height.
-//These bounds only exist to catch typos like 1800.
-const int kMinHeightCm = 50;
-const int kMaxHeightCm = 275;
 
 //Same rule as signup (pages/auth_pages/signup.dart), so a name that was valid
 //when the account was made stays valid when it is edited.
@@ -62,16 +57,6 @@ final RegExp _nameRegex = RegExp(r"^(?=.*[a-zA-Z])[a-zA-Z\s\-']+$");
 String? validName(String input) {
   final name = input.trim();
   return _nameRegex.hasMatch(name) ? name : null;
-}
-
-//Centimetres when the input is a whole number inside the allowed range,
-//otherwise null.
-int? validHeightCm(String input) {
-  final value = int.tryParse(input.trim());
-  if (value == null || value < kMinHeightCm || value > kMaxHeightCm) {
-    return null;
-  }
-  return value;
 }
 
 class AccountSettingsPage extends StatelessWidget {

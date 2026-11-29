@@ -24,19 +24,21 @@ import 'package:foitifinder/pages/sign_up_set_up/profile_details_page.dart';
 import 'package:foitifinder/pages/sign_up_set_up/set_up_page.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
+import 'package:foitifinder/utils/height.dart';
 import 'package:foitifinder/widgets/primary_button.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 late AppLocalizations en;
 
-UserModel userWith({DateTime? birthday}) => UserModel(
+UserModel userWith({DateTime? birthday, int? heightCm}) => UserModel(
   uid: 'uid-me',
   name: 'Me',
   hasFinishedSetUp: false,
   hasPhotos: true,
   instagramHandle: 'my.handle',
   birthday: birthday,
+  heightCm: heightCm,
 );
 
 Future<void> pumpSetUp(WidgetTester tester, UserModel user) async {
@@ -80,10 +82,21 @@ Future<void> pumpSetUp(WidgetTester tester, UserModel user) async {
 PrimaryButton confirmButton(WidgetTester tester) =>
     tester.widget<PrimaryButton>(find.byType(PrimaryButton));
 
-//The birthday row is the only decorated field left on this screen, so its
-//helper and error text are readable straight off the decoration.
+//The two decorated fields on this screen, told apart by their labels - the
+//birthday row's helper and error text, and the height box's error.
+InputDecoration _decorationLabelled(WidgetTester tester, String label) => tester
+    .widget<InputDecorator>(
+      find.byWidgetPredicate(
+        (w) => w is InputDecorator && w.decoration.labelText == label,
+      ),
+    )
+    .decoration;
+
 InputDecoration ageField(WidgetTester tester) =>
-    tester.widget<InputDecorator>(find.byType(InputDecorator)).decoration;
+    _decorationLabelled(tester, en.birthday);
+
+InputDecoration heightField(WidgetTester tester) =>
+    _decorationLabelled(tester, en.height);
 
 void main() {
   setUpAll(() async {
@@ -166,6 +179,69 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SetupProfileDetails), findsOneWidget);
+    });
+  });
+
+  group('the height', () {
+    final born = DateTime(2003, 5, 1);
+
+    testWidgets('is asked right after the age', (tester) async {
+      //ONE OF THE FOUR THINGS THE FEED FILTERS ON, beside age, gender and
+      //language - and it used to be reachable only from Account Settings,
+      //after setup, which most people never open
+      await pumpSetUp(tester, userWith(birthday: born));
+
+      final age = tester.getTopLeft(find.text(en.addAge)).dy;
+      final height = tester.getTopLeft(find.text(en.addHeight)).dy;
+      final gender = tester.getTopLeft(find.text(en.addGender)).dy;
+      expect(age < height && height < gender, isTrue);
+    });
+
+    testWidgets('one already given is in the box', (tester) async {
+      //somebody coming Back from the next step must not find it emptied
+      await pumpSetUp(tester, userWith(birthday: born, heightCm: 182));
+      expect(find.widgetWithText(TextField, '182'), findsOneWidget);
+    });
+
+    testWidgets('a height that cannot be one is refused at the field', (
+      tester,
+    ) async {
+      //THE SAME BOUNDS AS ACCOUNT SETTINGS (utils/height.dart), so a height
+      //accepted here is never refused when edited later. Refused BEFORE any
+      //request, which is why this needs no backend.
+      await pumpSetUp(tester, userWith(birthday: born));
+
+      await tester.enterText(find.byType(TextField), '30');
+      await tester.tap(find.text(en.confirm));
+      await tester.pump();
+
+      expect(
+        heightField(tester).errorText,
+        en.invalidHeight(kMinHeightCm, kMaxHeightCm),
+      );
+      expect(find.byType(SetupProfileDetails), findsNothing);
+    });
+
+    testWidgets('and the complaint goes once they start fixing it', (
+      tester,
+    ) async {
+      await pumpSetUp(tester, userWith(birthday: born));
+      await tester.enterText(find.byType(TextField), '30');
+      await tester.tap(find.text(en.confirm));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '180');
+      await tester.pump();
+
+      expect(heightField(tester).errorText, isNull);
+    });
+
+    testWidgets('is optional - Confirm is not held back by an empty box', (
+      tester,
+    ) async {
+      //only the age dims the button; an empty height is a fine answer
+      await pumpSetUp(tester, userWith(birthday: born));
+      expect(confirmButton(tester).dimmed, isFalse);
     });
   });
 }
