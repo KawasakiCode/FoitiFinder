@@ -66,6 +66,12 @@ void main() {
         //@-prefixed entries are metadata (placeholder types), not shown text
         if (key.startsWith('@') || value is! String) return;
         final gaps = value.runes
+            //A LINE BREAK IS NOT A GLYPH. Longer strings carry paragraph
+            //breaks, and no font has an outline for U+000A - asking for one
+            //fails every multi-paragraph string on a font that is perfectly
+            //able to draw it. Same for the rest of the C0 controls, none of
+            //which are ever drawn.
+            .where((r) => r >= 0x20)
             .where((r) => !covered.contains(r))
             //placeholders like {count} are substituted at runtime; their
             //braces are ASCII and covered anyway

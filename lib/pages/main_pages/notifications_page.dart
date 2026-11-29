@@ -29,6 +29,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
+import 'package:foitifinder/pages/main_pages/notification_detail_page.dart';
 import 'package:foitifinder/models/notification_model.dart';
 import 'package:foitifinder/pages/main_pages/match_page.dart';
 import 'package:foitifinder/providers/notifications_provider.dart';
@@ -64,12 +65,44 @@ class _NotificationsPageState extends State<NotificationsPage> {
     });
   }
 
+  //The kinds that open an explanation of their own rather than a match.
+  //
+  //NOT FOLDED INTO canOpen, which means "there is a match behind this and it
+  //can still be answered" - a report has neither and the feed, the push
+  //handler and the row all read canOpen for that meaning.
+  bool _opensDetail(AppNotification note) =>
+      note.kind == NotificationKind.reportReceived;
+
+  (String, String) _detailLines(AppNotification note, AppLocalizations text) =>
+      (text.notifReportReceivedTitle, text.notifReportReceivedBody);
+
   Future<void> _open(AppNotification note) async {
     final provider = context.read<NotificationsProvider>();
     //dims immediately, request behind it
     await provider.markRead(note);
 
-    if (!note.canOpen || !mounted) return;
+    if (!mounted) return;
+
+    //SOME KINDS HAVE NO MATCH AND STILL HAVE SOMETHING TO SAY. This used to
+    //fall straight through to the canOpen check below, so tapping a report
+    //notification marked it read and returned - the row dimmed a little and
+    //nothing opened, which reads as a dead link.
+    if (_opensDetail(note)) {
+      final (title, _) = _detailLines(note, text);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NotificationDetailPage(
+            title: title,
+            detail: text.notifReportReceivedDetail,
+            when: notificationAge(text, note.createdAt),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (!note.canOpen) return;
 
     await Navigator.push(
       context,
@@ -279,21 +312,21 @@ class _NotificationRow extends StatelessWidget {
     };
   }
 
-  String _age(AppLocalizations text) {
-    final elapsed = DateTime.now().difference(note.createdAt);
-    if (elapsed.inMinutes < 1) return text.notifJustNow;
-    if (elapsed.inHours < 1) return text.notifMinutesAgo(elapsed.inMinutes);
-    if (elapsed.inDays < 1) return text.notifHoursAgo(elapsed.inHours);
-    return text.notifDaysAgo(elapsed.inDays);
-  }
-
   @override
   Widget build(BuildContext context) {
     final text = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final (title, body) = _lines(text);
     final Color muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
-    final VoidCallback? rowTap = note.canOpen || !note.read ? onTap : null;
+    //A ROW THAT LEADS SOMEWHERE STAYS TAPPABLE AFTER IT IS READ. Without the
+    //middle term a report notification went dead the moment it was first
+    //tapped, so the explanation behind it could be reached exactly once.
+    final VoidCallback? rowTap =
+        note.canOpen ||
+            note.kind == NotificationKind.reportReceived ||
+            !note.read
+        ? onTap
+        : null;
 
     //dims when it is read rather than snapping; no begin, so a row that is
     //already read simply starts dim
@@ -371,7 +404,7 @@ class _NotificationRow extends StatelessWidget {
                 ),
               ),
               trailing: Text(
-                _age(text),
+                notificationAge(text, note.createdAt),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: muted,
                   fontWeight: FontWeight.w400,
@@ -383,4 +416,18 @@ class _NotificationRow extends StatelessWidget {
       ),
     );
   }
+}
+
+//How long ago a notification arrived, in words.
+//
+//FILE LEVEL because two things say it now - the row in the list and the page
+//a row can open - and a notification that reads "2 hours ago" in one place
+//and "today" in the other is the kind of difference nobody reports and
+//everybody notices.
+String notificationAge(AppLocalizations text, DateTime createdAt) {
+  final elapsed = DateTime.now().difference(createdAt);
+  if (elapsed.inMinutes < 1) return text.notifJustNow;
+  if (elapsed.inHours < 1) return text.notifMinutesAgo(elapsed.inMinutes);
+  if (elapsed.inDays < 1) return text.notifHoursAgo(elapsed.inHours);
+  return text.notifDaysAgo(elapsed.inDays);
 }

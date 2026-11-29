@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/models/notification_model.dart';
+import 'package:foitifinder/pages/main_pages/notification_detail_page.dart';
 import 'package:foitifinder/pages/main_pages/notifications_page.dart';
 import 'package:foitifinder/providers/notifications_provider.dart';
 import 'package:foitifinder/widgets/profile_photo.dart';
@@ -190,7 +191,7 @@ void main() {
       //THE ONLY KIND THAT IS ABOUT NOBODY, which is most of what is worth
       //testing about it: every other row carries a person, and the three
       //places that assume one are the title, the body and the avatar.
-      List<AppNotification> reportRow() => [
+      List<AppNotification> reportRow({bool read = false}) => [
             note(
               kind: NotificationKind.reportReceived,
               matchId: null,
@@ -198,6 +199,7 @@ void main() {
               otherName: null,
               actionable: false,
               otherConfirmed: false,
+              read: read,
             ),
           ];
 
@@ -226,8 +228,12 @@ void main() {
         expect(find.byType(PersonPhoto), findsNothing);
       });
 
-      testWidgets('leads nowhere, but a tap still marks it read',
+      testWidgets('a tap marks it read and opens the explanation',
           (tester) async {
+        //THE BUG THIS COMES FROM. The tap handler's only next step was
+        //opening a match, and a report has none - so tapping marked the row
+        //read and returned. The row faded slightly and nothing else
+        //happened, which reads as a dead link rather than as an answer.
         final provider = await pumpPage(tester, reportRow());
 
         expect(tileFor(tester, 'Thanks for reporting').onTap, isNotNull,
@@ -236,8 +242,32 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(provider.readCalls, [1]);
-        //and now there is nothing left for it to do
-        expect(tileFor(tester, 'Thanks for reporting').onTap, isNull);
+        expect(find.byType(NotificationDetailPage), findsOneWidget);
+      });
+
+      testWidgets('the explanation says who reads it and what is shared',
+          (tester) async {
+        //the whole reason for a page rather than a longer second line: none
+        //of this fits in a list row, and it is what somebody who has just
+        //reported another student actually wants to know
+        await pumpPage(tester, reportRow());
+        await tester.tap(find.text('Thanks for reporting'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('A person reads every report'),
+            findsOneWidget);
+        expect(find.textContaining('anonymous'), findsOneWidget);
+        expect(find.textContaining('police'), findsOneWidget);
+      });
+
+      testWidgets('and it is still a link after it has been read',
+          (tester) async {
+        //UNLIKE A MATCH, which is spent once it is answered. The explanation
+        //does not go anywhere, so neither does the way to it - and the first
+        //tap is the one that marks it read, so a row that went dead on being
+        //read could never be opened at all.
+        await pumpPage(tester, reportRow(read: true));
+        expect(tileFor(tester, 'Thanks for reporting').onTap, isNotNull);
       });
     });
   });

@@ -32,7 +32,6 @@ class _SetUpPageState extends State<SetUpPage> {
   AppLocalizations get text => AppLocalizations.of(context)!;
 
   bool _isLoading = false;
-  late TextEditingController _bioController;
   DateTime? _birthday;
 
   @override
@@ -43,7 +42,6 @@ class _SetUpPageState extends State<SetUpPage> {
       listen: false,
     ).currentUser!;
 
-    _bioController = TextEditingController(text: user.bio ?? "");
     _birthday = user.birthday;
   }
 
@@ -71,12 +69,8 @@ class _SetUpPageState extends State<SetUpPage> {
     ).currentUser!;
     final settings = Provider.of<SettingsProvider>(context, listen: false);
 
-    String? newBio;
     DateTime? newBirthday;
 
-    if (_bioController.text != user.bio) {
-      newBio = _bioController.text;
-    }
     //the picker cannot return an out of range date, so there is nothing left
     //to validate here - only whether it changed
     if (_birthday != user.birthday) {
@@ -97,12 +91,8 @@ class _SetUpPageState extends State<SetUpPage> {
     //request, which only ran `if (newBio != null || newBirthday != null)` -
     //so confirming without touching either field set nothing, and the next
     //launch put the user back in setup with no way to tell why.
-    if (newBio != null || newBirthday != null) {
-      await ApiService.updateUserData(
-        uid: user.uid,
-        bio: newBio,
-        birthday: newBirthday,
-      );
+    if (newBirthday != null) {
+      await ApiService.updateUserData(uid: user.uid, birthday: newBirthday);
     }
 
     await settings.confirmOnSetUp();
@@ -209,15 +199,10 @@ class _SetUpPageState extends State<SetUpPage> {
                       ),
                     ),
                   ),
-                  //Bio controller
-                  SectionHeader(text.addBio),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: TextField(
-                      controller: _bioController,
-                      decoration: InputDecoration(labelText: "Bio"),
-                    ),
-                  ),
+                  //NO BIO HERE. The next step asks for it on a page of its
+                  //own (BioPage, through the shared profile rows), and being
+                  //asked the same question twice in one flow reads as a bug -
+                  //especially when the second one is the richer editor.
                   //Gender
                   SectionHeader(text.addGender),
                   CardGroup(

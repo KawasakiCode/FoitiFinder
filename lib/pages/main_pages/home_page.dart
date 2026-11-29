@@ -853,7 +853,28 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
         _swipeUp(fromButton: true);
       case ProfileDecision.like:
         _swipeRight(fromButton: true);
+      case ProfileDecision.reported:
+        _dismissReportedCard();
     }
+  }
+
+  //THE CARD LEAVES, NO SWIPE IS SENT. POST /reports writes a 'reported' swipe
+  //for this pair in the same transaction as the report, and record_swipe
+  //treats 'reported' as final - so a pass from here would be a request the
+  //server is required to ignore, and one that would re-run the match logic
+  //against somebody who has just been reported.
+  //
+  //ANIMATED RATHER THAN JUST DROPPED so it reads like the other three
+  //decisions: the card goes the same way a pass does, because to the person
+  //reporting it is the same outcome.
+  void _dismissReportedCard() {
+    if (currentIndex >= cards.length) return;
+    _animateCardOut(
+      -1.0,
+      cards[currentIndex].name,
+      false,
+      fromButton: true,
+    );
   }
 }
 

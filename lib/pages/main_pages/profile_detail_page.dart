@@ -55,7 +55,20 @@ const Key kProfileBodySlideKey = Key('profile-body-slide');
 //A CONSIDERED NO IS ITS OWN DECISION, not a pass with a different label.
 //Both leave the deck the same way; only one of them was thought about, and
 //that difference is worth keeping for ranking - see UserSwipes.action.
-enum ProfileDecision { pass, superLike, like, notInterested }
+enum ProfileDecision {
+  pass,
+  superLike,
+  like,
+  notInterested,
+
+  //REPORTED IS NOT A SWIPE, and that distinction is the whole reason it is
+  //here. POST /reports already recorded a 'reported' swipe for the pair
+  //inside the report's own transaction, so the deck must drop the card
+  //WITHOUT sending one of its own. It used to pop with no result at all,
+  //which the deck reads as "backed out" - so the reported profile stayed on
+  //top of the deck while 'Not interested', which does pop a decision, worked.
+  reported,
+}
 
 //How the page is opened, kept beside the layout it depends on.
 Route<ProfileDecision> profileDetailRoute({
@@ -479,7 +492,10 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
       //REPORTING TAKES THEM OUT OF THE DECK and off this user's match list,
       //so there is nothing left on this page to look at.
       onReported: () {
-        if (mounted) Navigator.pop(context);
+        //POPS A DECISION, not just the page. Whoever opened this profile has
+        //to be told the person is gone - the deck needs to drop the card, and
+        //returning nothing left it sitting there.
+        if (mounted) Navigator.pop(context, ProfileDecision.reported);
       },
       //THE DECK ONLY, which is what `decisions` means: this page can send a
       //decision back to whoever opened it. The matches page opens profiles
