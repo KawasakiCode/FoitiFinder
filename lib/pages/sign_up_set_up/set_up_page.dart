@@ -385,13 +385,13 @@ class _SetUpPageState extends State<SetUpPage> {
                     dividers: true,
                     children: [
                       CheckRow(
-                        label: text.male,
+                        label: text.man,
                         selected: settings.gender == "Male",
                         onTap: () =>
                             settings.changeGender("Male", saveToDb: false),
                       ),
                       CheckRow(
-                        label: text.female,
+                        label: text.woman,
                         selected: settings.gender == "Female",
                         onTap: () =>
                             settings.changeGender("Female", saveToDb: false),
