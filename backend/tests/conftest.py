@@ -89,7 +89,7 @@ os.environ.pop("SENTRY_DSN", None)
 
 import main  # noqa: E402
 import notifications as notification_service  # noqa: E402
-from auth import current_uid, verified_claims, verified_email_uid  # noqa: E402
+from auth import current_uid, sign_in_time, verified_claims, verified_email_uid  # noqa: E402
 from database import models  # noqa: E402
 from database.database import Base, get_db  # noqa: E402
 
@@ -202,6 +202,9 @@ def client(db, pushes):
     #rather than silently acting as some other test's user.
     for dependency in IDENTITY_DEPENDENCIES:
         main.app.dependency_overrides[dependency] = lambda: "uid-unset"
+    #NO SIGN-IN TIME unless a test gives one: it only matters to the demo
+    #reset (test_demo_world.py), and evaluating it for real needs a token
+    main.app.dependency_overrides[sign_in_time] = lambda: None
 
     with TestClient(main.app) as test_client:
         yield test_client

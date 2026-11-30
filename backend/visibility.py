@@ -124,6 +124,11 @@ def mutual_eligibility_filters(me) -> list:
     filters = [
         models.User.has_photos.is_(True),
         models.User.has_finished_set_up.is_(True),
+        #TWO WORLDS THAT NEVER MEET. The demo login sees only demo profiles,
+        #and nobody real ever sees a demo one - which is what lets the demo be
+        #reset at will (demo_world.py). Compared, not filtered on False, so the
+        #same line serves both sides.
+        models.User.is_demo.is_(bool(me.is_demo)),
     ]
 
     #Age range filter, always applied - the range the user picked is the range

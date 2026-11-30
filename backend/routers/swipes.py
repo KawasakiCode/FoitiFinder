@@ -102,6 +102,13 @@ def record_swipe(
                 detail="No super likes left this week",
             )
 
+    #NOT ACROSS THE DEMO LINE. The deck never offers it, so this only stops a
+    #hand-made request: a demo visitor liking a real person, or the reverse.
+    #404 is final for SwipeQueue, which drops the swipe rather than retrying.
+    target = db.query(models.User).filter(models.User.id == swipe.target_id).first()
+    if target is not None and target.is_demo != me.is_demo:
+        raise HTTPException(status_code=404, detail="User not found")
+
     query = db.query(models.UserSwipes).filter(  
         models.UserSwipes.user_id == me.id,
         models.UserSwipes.target_id == swipe.target_id

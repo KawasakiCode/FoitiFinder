@@ -141,6 +141,9 @@ class User(UserBase):
     #cannot claim the step: create_user would ignore it anyway, but a field a
     #request may send and nothing reads is a field somebody eventually trusts.
     setup_details_done: bool = False
+    #the shared recruiter login - see demo_world.py. Response only: nothing a
+    #client sends can make an account a demo one or stop it being one.
+    is_demo: bool = False
     #the user's photos in display order; [0] is the profile picture. Read
     #only - photos are changed through /photos/sync, never through here.
     photo_urls: List[str] = []

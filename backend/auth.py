@@ -10,6 +10,8 @@ Importing firebase_app is not decoration: verify_id_token needs an initialised
 Admin SDK, and this module must not be the one to decide how that happens.
 """
 
+from datetime import datetime, timezone
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from firebase_admin import auth
@@ -61,6 +63,18 @@ def verified_email_uid(claims: dict = Depends(verified_claims)) -> str:
             detail="Email not verified",
         )
     return claims["uid"]
+
+def sign_in_time(claims: dict = Depends(verified_claims)) -> datetime | None:
+    """When the caller signed in - the token's auth_time, not its issue time.
+
+    Firebase refreshes the ID token every hour but keeps auth_time from the
+    actual sign-in, so this tells a new sign-in apart from the same session
+    carrying on. demo_world uses it to reset the demo account once per visitor.
+    """
+    auth_time = claims.get("auth_time")
+    if not isinstance(auth_time, (int, float)):
+        return None
+    return datetime.fromtimestamp(auth_time, tz=timezone.utc)
 
 def current_uid(claims: dict = Depends(verified_claims)) -> str:
     """The uid of the caller, taken from the verified token claims."""

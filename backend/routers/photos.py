@@ -3,6 +3,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+import demo_world
 import photo_storage
 from auth import current_uid, verified_claims, verified_email_uid
 from database import models, schemas
@@ -148,9 +149,12 @@ def sync_photos(payload: PhotoSync, background: BackgroundTasks, uid: str = Depe
 
     #only once the new set is committed: until then the old files are what
     #the profile shows
-    removed = set(existing_stories) - set(payload.photo_urls)
+    #the demo account's snapshot photos are kept as well: the next reset
+    #brings them back, so their files must outlive any visitor's edits
+    kept = list(payload.photo_urls) + demo_world.snapshot_photo_urls(db, me)
+    removed = set(existing_stories) - set(kept)
     background.add_task(
-        photo_storage.delete_unused, uid, list(payload.photo_urls), list(removed)
+        photo_storage.delete_unused, uid, kept, list(removed)
     )
     return {"message": "photos synced"}
 

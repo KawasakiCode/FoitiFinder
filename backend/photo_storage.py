@@ -35,8 +35,12 @@ UPLOAD_GRACE = datetime.timedelta(minutes=10)
 _GALLERY = "users/{uid}/gallery/"
 
 
-def delete_unused(uid, kept_urls, removed_urls, bucket=_DEFAULT, now=None) -> int:
+def delete_unused(uid, kept_urls, removed_urls, bucket=_DEFAULT, now=None,
+                  grace=UPLOAD_GRACE) -> int:
     """Delete uid's gallery files that no kept photo uses. Returns how many.
+
+    `grace` spares unreferenced files younger than it. The demo reset passes
+    zero: there, a photo uploaded a minute ago is exactly what has to go.
 
     Never raises: see the note at the top on why this runs after the response.
     """
@@ -55,7 +59,7 @@ def delete_unused(uid, kept_urls, removed_urls, bucket=_DEFAULT, now=None) -> in
                 points_at(u, bucket.name, blob.name) for u in removed_urls
             )
             created = blob.time_created
-            if not was_on_profile and created and now - created < UPLOAD_GRACE:
+            if not was_on_profile and created and now - created < grace:
                 continue
             try:
                 blob.delete()

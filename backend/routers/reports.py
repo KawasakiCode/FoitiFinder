@@ -64,7 +64,8 @@ def create_report(report: ReportRequest,
 
     them = db.query(models.User).filter(
         models.User.id == report.reported_user_id).first()
-    if not them:
+    #not across the demo line - see the same check in swipes.py
+    if not them or them.is_demo != me.is_demo:
         raise HTTPException(status_code=404, detail="Reported user not found")
 
     #THE MATCH, IF THERE IS ONE, found before anything is written because it

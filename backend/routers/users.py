@@ -2,12 +2,13 @@
 
 from firebase_admin import auth
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import rate_limit
-from auth import current_uid, verified_claims, verified_email_uid
+import demo_world
+from auth import current_uid, sign_in_time, verified_claims, verified_email_uid
 from database import models, schemas
 from database.database import get_db
 
@@ -120,11 +121,26 @@ def create_user(
 
 #get users data
 @router.get("/users/me", response_model=schemas.User)
-def get_user_data(uid: str = Depends(current_uid), db: Session = Depends(get_db)):
+def get_user_data(
+    background: BackgroundTasks,
+    uid: str = Depends(current_uid),
+    signed_in_at=Depends(sign_in_time),
+    db: Session = Depends(get_db),
+):
     db_user = db.query(models.User).filter(models.User.firebase_uid == uid).first()
 
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    #THE DEMO LOGIN STARTS FRESH FOR EVERY VISITOR. This is the first thing
+    #the app asks after signing in, so it is where the demo world is put back
+    #- before the profile is read, so the app gets the restored one. A no-op
+    #for every real account. See demo_world.py.
+    if demo_world.maybe_reset(db, db_user, signed_in_at):
+        snapshot = db.query(models.DemoSnapshot).filter(
+            models.DemoSnapshot.user_id == db_user.id
+        ).first()
+        background.add_task(demo_world.after_reset, uid, snapshot.data)
     return db_user
 
 @router.post("/users/me/active")
@@ -187,6 +203,14 @@ def delete_user(
 
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    #THE SHARED DEMO LOGIN STAYS. Deleting it would lock out every recruiter
+    #after the first curious one. 403 with a code the app recognises, so it
+    #can say why instead of showing a generic failure.
+    if db_user.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="demo_account",
+        )
 
     try:
         account_deletion.purge(uid)

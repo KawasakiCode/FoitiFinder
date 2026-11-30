@@ -1,6 +1,6 @@
 
 from sqlalchemy import Column, Integer, String, Boolean, TIMESTAMP, Date, text, ForeignKey, Float, Index
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -77,6 +77,12 @@ class User(Base):
     #A UX CHECKPOINT, NOT A GATE. Nothing on the server reads it, the deck
     #included, so a client that sets it early costs nobody anything.
     setup_details_done = Column(Boolean, nullable = False, server_default = text("false"))
+
+    #PART OF THE DEMO WORLD - the recruiter login and the profiles it swipes
+    #on. Demo and real users never see each other (visibility.py), so the
+    #demo can be reset as often as it likes without touching anybody real.
+    #See demo_world.py.
+    is_demo = Column(Boolean, nullable = False, server_default = text("false"))
 
     #=====================================================================
     #PROFILE: single-answer categories
@@ -408,3 +414,18 @@ class Reports(Base):
               postgresql_where=text("reviewed_at IS NULL")),
         Index("ix_reports_reported_user", "reported_user_id"),
     )
+
+
+class DemoSnapshot(Base):
+    #THE STATE THE DEMO ACCOUNT RETURNS TO each time somebody signs in to it:
+    #its profile, photos and settings, and who has already liked it. Written
+    #by tools/demo_account.py, read by demo_world.reset. One row per demo
+    #account, which in practice means one row.
+    __tablename__ = "demo_snapshots"
+
+    id = Column(Integer, primary_key = True, nullable = False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique = True, nullable = False)
+    data = Column(JSONB, nullable = False)
+    #when the account was last put back. A sign-in newer than this resets it
+    #again; anything older is the same visitor still using the app.
+    reset_at = Column(TIMESTAMP(timezone=True), nullable = True)
