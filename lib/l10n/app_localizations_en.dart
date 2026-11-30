@@ -2094,4 +2094,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String removePhoto(int number) {
     return 'Remove photo $number';
   }
+
+  @override
+  String get demoAccountCannotBeDeleted =>
+      'This is the demo account, so it can\'t be deleted. Everything you changed resets the next time someone logs in.';
 }

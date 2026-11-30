@@ -831,5 +831,6 @@
         "type": "int"
       }
     }
-  }
+  },
+  "demoAccountCannotBeDeleted": "This is the demo account, so it can't be deleted. Everything you changed resets the next time someone logs in."
 }

@@ -18,7 +18,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:foitifinder/constants/legal.dart';
 import 'package:foitifinder/utils/legal_launcher.dart';
+import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/theme/app_colors.dart';
@@ -58,6 +60,13 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     //the confirmation survives the reset.
     final messenger = ScaffoldMessenger.of(context);
     final deleted = text.snackbarSuccessDeletion;
+
+    //THE SHARED DEMO LOGIN STAYS - the server refuses it too (see the catch
+    //below), this only says so before asking for a password
+    if (context.read<ProfileProvider>().currentUser?.isDemo ?? false) {
+      _explainDemo();
+      return;
+    }
 
     final user = FirebaseAuth.instance.currentUser!;
     final password = _passwordController.text.trim();
@@ -106,6 +115,11 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           duration: Duration(seconds: 3),
         ),
       );
+    } on DemoAccountException {
+      //a profile cached before the account became a demo one
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _explainDemo();
     } on FirebaseAuthException catch (e) {
       // Close loading indicator if still showing
       if (!mounted) return;
@@ -154,6 +168,15 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         ),
       );
     }
+  }
+
+  void _explainDemo() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text.demoAccountCannotBeDeleted),
+        duration: const Duration(seconds: 5),
+      ),
+    );
   }
 
   @override

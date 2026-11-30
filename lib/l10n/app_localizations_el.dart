@@ -2105,4 +2105,8 @@ class AppLocalizationsEl extends AppLocalizations {
   String removePhoto(int number) {
     return 'Αφαίρεση φωτογραφίας $number';
   }
+
+  @override
+  String get demoAccountCannotBeDeleted =>
+      'Αυτός είναι ο λογαριασμός επίδειξης, οπότε δεν διαγράφεται. Ό,τι άλλαξες επανέρχεται την επόμενη φορά που θα συνδεθεί κάποιος.';
 }

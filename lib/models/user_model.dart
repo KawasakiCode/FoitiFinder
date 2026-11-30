@@ -41,6 +41,10 @@ class UserModel{
   //wrappers/setup_steps.dart, which is the only thing that reads it.
   final bool setupDetailsDone;
 
+  //the shared recruiter login, which resets itself on every sign-in - see
+  //backend demo_world.py. Read only: the server decides it.
+  final bool isDemo;
+
   //Every pick-from-a-list answer, profile AND date preference, keyed by
   //backend column (the ProfileChoice key): 'alcohol' -> ['Never'],
   //'preferred_kids' -> ['I want kids', 'Have kids'].
@@ -87,6 +91,7 @@ class UserModel{
     required this.hasFinishedSetUp,
     required this.hasPhotos,
     this.setupDetailsDone = false,
+    this.isDemo = false,
     this.id,
     this.bio,
     this.birthday,
@@ -143,6 +148,7 @@ class UserModel{
     bool? hasFinishedSetUp,
     bool? hasPhotos,
     bool? setupDetailsDone,
+    bool? isDemo,
     Map<String, List<String>>? choices,
     List<String>? interestTags,
     List<String>? traitTags,
@@ -175,6 +181,7 @@ class UserModel{
       hasFinishedSetUp: hasFinishedSetUp ?? this.hasFinishedSetUp,
       hasPhotos: hasPhotos ?? this.hasPhotos,
       setupDetailsDone: setupDetailsDone ?? this.setupDetailsDone,
+      isDemo: isDemo ?? this.isDemo,
       choices: choices ?? this.choices,
       interestTags: interestTags ?? this.interestTags,
       traitTags: traitTags ?? this.traitTags,
@@ -214,6 +221,7 @@ class UserModel{
       //both cases false is right - it only means the details step is shown,
       //which a finished account never reaches anyway.
       setupDetailsDone: json['setup_details_done'] as bool? ?? false,
+      isDemo: json['is_demo'] as bool? ?? false,
       id: json['id'],
       bio: json['bio'],
       birthday: json['birthday'] == null
@@ -257,6 +265,7 @@ class UserModel{
       'name': name,
       'has_finished_set_up': hasFinishedSetUp,
       'setup_details_done': setupDetailsDone,
+      'is_demo': isDemo,
       'id': id,
       'bio': bio,
       //date only, no time - matches the DATE column and survives a round

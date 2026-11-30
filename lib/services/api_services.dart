@@ -29,6 +29,12 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode): $body';
 }
 
+/// The server refused because this is the shared demo account - see backend
+/// demo_world.py.
+class DemoAccountException implements Exception {
+  const DemoAccountException();
+}
+
 class ApiService {
   /// HTTP base for the FastAPI backend. Override at compile time, e.g.
   /// `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000` (Android emulator).
@@ -182,6 +188,11 @@ class ApiService {
       final response = await http.delete(url, headers: await _authHeaders()).timeout(kRequestTimeout);
       if (response.statusCode == 200 || response.statusCode == 404) {
         return;
+      }
+      //the shared recruiter login, which the server will not delete
+      else if (response.statusCode == 403 &&
+          response.body.contains('demo_account')) {
+        throw const DemoAccountException();
       }
       else {
         throw Exception("Failed to delete user data: ${response.body}");

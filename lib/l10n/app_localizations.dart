@@ -4069,6 +4069,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove photo {number}'**
   String removePhoto(int number);
+
+  /// No description provided for @demoAccountCannotBeDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the demo account, so it can\'t be deleted. Everything you changed resets the next time someone logs in.'**
+  String get demoAccountCannotBeDeleted;
 }
 
 class _AppLocalizationsDelegate
