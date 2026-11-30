@@ -21,8 +21,7 @@ profiles on any dating app look like anyway.
 
 The folder name becomes the profile's NAME, so use first names: maria -> Maria.
 
-PUBLIC OBJECTS, OR A YEAR-LONG SIGNED URL. A short-lived signed URL would
-expire and leave the finished video pointing at dead images. Everything lands
+FIREBASE DOWNLOAD URLS, which never expire - see readable_url. Everything lands
 under demo/ so it is easy to find and delete, and a second run reuses what is
 already uploaded instead of filling the bucket with copies.
 
@@ -37,17 +36,19 @@ Writes tools/demo_photos.json, which is what you hand to the seeder:
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import mimetypes
 import os
 import re
 import sys
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import firebase_app  # noqa: E402,F401  (imported for its initialisation)
 from firebase_admin import storage  # noqa: E402
+
+from photo_urls import download_url_base  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -154,23 +155,23 @@ def people_in(directory: str) -> dict[str, list[str]]:
 
 
 def readable_url(blob) -> str:
-    """A URL the app can load without a token.
+    """A URL the app can load without signing in: a Firebase download URL.
 
-    make_public() is the simple answer and it fails on a bucket with uniform
-    bucket-level access, which newer Firebase projects have on by default -
-    per-object ACLs simply do not exist there. A signed URL works either way,
-    so that is the fallback, and it is given a year because the video has to
-    outlive it.
+    NOT make_public(), and NOT a signed URL. The bucket has uniform access, so
+    per-object public ACLs do not exist there; and a signed URL expires (v4
+    ones after seven days at most, so the year this used to ask for was
+    refused outright). A download token is what the app's own uploads carry:
+    it works whatever the access mode and never runs out. A blob that already
+    has one keeps it, so re-running does not break URLs handed out before.
     """
-    try:
-        blob.make_public()
-        return blob.public_url
-    except Exception as exc:
-        print(f"    (not public: {type(exc).__name__} - signing instead)")
-        return blob.generate_signed_url(
-            expiration=datetime.timedelta(days=365),
-            version="v4",
-        )
+    token = (blob.metadata or {}).get("firebaseStorageDownloadTokens")
+    if not token:
+        token = str(uuid.uuid4())
+        blob.metadata = {**(blob.metadata or {}),
+                         "firebaseStorageDownloadTokens": token}
+        blob.patch()
+    return (download_url_base(blob.bucket.name, blob.name)
+            + f"?alt=media&token={token.split(',')[0]}")
 
 
 def delete_everything(bucket) -> None:
