@@ -560,18 +560,6 @@ abstract class AppLocalizations {
   /// **'Select your gender'**
   String get addGender;
 
-  /// No description provided for @male.
-  ///
-  /// In en, this message translates to:
-  /// **'Male'**
-  String get male;
-
-  /// No description provided for @female.
-  ///
-  /// In en, this message translates to:
-  /// **'Female'**
-  String get female;
-
   /// No description provided for @noMoreProfiles.
   ///
   /// In en, this message translates to:
@@ -4021,6 +4009,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Some of your photos didn\'t upload. Check your connection and try again.'**
   String get photoUploadFailed;
+
+  /// No description provided for @photosNotSavedOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline, so your photos weren\'t saved. Try again once you\'re back online.'**
+  String get photosNotSavedOffline;
+
+  /// No description provided for @actionPass.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass'**
+  String get actionPass;
+
+  /// No description provided for @actionSuperLike.
+  ///
+  /// In en, this message translates to:
+  /// **'Super like'**
+  String get actionSuperLike;
+
+  /// No description provided for @actionLike.
+  ///
+  /// In en, this message translates to:
+  /// **'Like'**
+  String get actionLike;
+
+  /// No description provided for @notificationsUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications, {count} unread'**
+  String notificationsUnread(int count);
+
+  /// No description provided for @addPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get addPhoto;
+
+  /// No description provided for @photoNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {number}'**
+  String photoNumber(int number);
+
+  /// No description provided for @photoReorderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Long press and drag to reorder'**
+  String get photoReorderHint;
+
+  /// No description provided for @changeProfilePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Change profile picture'**
+  String get changeProfilePhoto;
+
+  /// No description provided for @removePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo {number}'**
+  String removePhoto(int number);
 }
 
 class _AppLocalizationsDelegate

@@ -167,7 +167,9 @@ class _AddPhotos extends State<AddPhotos> {
         SnackBar(
           content: Text(
             e is PhotoUploadFailure
-                ? text.photoUploadFailed
+                ? (e.reason == PhotoUploadError.offline
+                      ? text.photosNotSavedOffline
+                      : text.photoUploadFailed)
                 : text.errorOccured,
           ),
           duration: const Duration(seconds: 4),
@@ -250,31 +252,37 @@ class _AddPhotos extends State<AddPhotos> {
       children: [
         // 1. The Main Photo Slot
         Positioned.fill(
-          child: SpringPress(
-            child: GestureDetector(
-              onTap: () => _pickImage(index),
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  boxShadow: AppShadows.card,
-                ),
-                child: Crossfade(
-                  child: photo != null
-                      ? Image.file(
-                          photo,
-                          key: ValueKey(photo.path),
-                          fit: BoxFit.cover,
-                        )
-                      : Center(
-                          key: const ValueKey('empty'),
-                          child: Icon(
-                            Icons.add,
-                            color: mutedInk(context),
-                            size: 32,
+          child: Semantics(
+            button: true,
+            label: photo != null ? text.photoNumber(index + 1) : text.addPhoto,
+            child: SpringPress(
+              child: GestureDetector(
+                onTap: () => _pickImage(index),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    boxShadow: AppShadows.card,
+                  ),
+                  child: Crossfade(
+                    child: photo != null
+                        ? Image.file(
+                            photo,
+                            key: ValueKey(photo.path),
+                            fit: BoxFit.cover,
+                          )
+                        : Center(
+                            key: const ValueKey('empty'),
+                            child: Icon(
+                              Icons.add,
+                              color: mutedInk(context),
+                              size: 32,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),
@@ -286,37 +294,45 @@ class _AddPhotos extends State<AddPhotos> {
           Positioned(
             top: 8,
             left: 8,
-            child: SpringPress(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    // 1. Set the removed photo's slot to null
-                    _photos[index] = null;
+            child: Semantics(
+              button: true,
+              label: text.removePhoto(index + 1),
+              child: SpringPress(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      // 1. Set the removed photo's slot to null
+                      _photos[index] = null;
 
-                    // 2. Gather all the photos that are still left
-                    List<File?> remainingPhotos = _photos
-                        .where((photo) => photo != null)
-                        .toList();
+                      // 2. Gather all the photos that are still left
+                      List<File?> remainingPhotos = _photos
+                          .where((photo) => photo != null)
+                          .toList();
 
-                    // 3. Re-deal them into the fixed array from left to right
-                    for (int i = 0; i < _photos.length; i++) {
-                      if (i < remainingPhotos.length) {
-                        _photos[i] =
-                            remainingPhotos[i]; // Fill with remaining photos
-                      } else {
-                        _photos[i] = null; // Fill the rest with empty slots
+                      // 3. Re-deal them into the fixed array from left to right
+                      for (int i = 0; i < _photos.length; i++) {
+                        if (i < remainingPhotos.length) {
+                          _photos[i] =
+                              remainingPhotos[i]; // Fill with remaining photos
+                        } else {
+                          _photos[i] = null; // Fill the rest with empty slots
+                        }
                       }
-                    }
-                  });
-                },
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: const BoxDecoration(
-                    color: AppColors.error,
-                    shape: BoxShape.circle,
+                    });
+                  },
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: const BoxDecoration(
+                      color: AppColors.error,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                   ),
-                  child: const Icon(Icons.close, color: Colors.white, size: 16),
                 ),
               ),
             ),

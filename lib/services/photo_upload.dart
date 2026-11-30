@@ -29,9 +29,33 @@
 //the minimum this app requires of everybody; quietly saving two is not a
 //smaller success, it is a broken profile.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:foitifinder/services/connectivity.dart';
+
+//NOTHING HERE MAY WAIT FOREVER. Storage retries a failing upload for ten
+//minutes by default, and the screens that call this hold a blocking spinner
+//for the whole of it - offline, Edit Profile sat locked with no error and no
+//way out. Three limits, from cheapest to last resort:
+//
+//  1. No network at all: refused before anything starts (uploadGallery).
+//  2. A connection that keeps failing: Storage gives up after
+//     [kUploadRetryLimit] instead of ten minutes.
+//  3. A connection that is up but hopeless: each upload is cancelled after
+//     [kUploadTimeout], however it is going.
+//
+//Every one of them ends in a PhotoUploadFailure, so the screens' existing
+//"nothing was saved, try again" path handles it, and nothing is deleted.
+
+/// How long Storage keeps retrying a failing upload.
+const kUploadRetryLimit = Duration(seconds: 20);
+
+/// The most one photo may take. A 1080px photo is a few hundred KB, so this
+/// only trips on a connection that is not really there.
+const kUploadTimeout = Duration(seconds: 90);
 
 //how many uploads this process has started, ever
 int _uploadsThisRun = 0;
@@ -107,7 +131,16 @@ Future<String?> uploadOneToStorage(File imageFile, String uid) async {
       galleryObjectPath(uid, nextGalleryObjectName()),
     );
 
-    final TaskSnapshot snapshot = await ref.putFile(imageFile);
+    final task = ref.putFile(imageFile);
+    final TaskSnapshot snapshot = await task.timeout(
+      kUploadTimeout,
+      onTimeout: () async {
+        //cancelled, not abandoned: otherwise it carries on in the background
+        //and may still create a file nobody will ever point at
+        await task.cancel();
+        throw TimeoutException('photo upload', kUploadTimeout);
+      },
+    );
 
     //ASKED OF THE SNAPSHOT'S OWN REF, immediately after the write that
     //produced it, so the token is the one the object has right now. This is
@@ -123,6 +156,9 @@ Future<String?> uploadOneToStorage(File imageFile, String uid) async {
 
 /// Why a set of photos could not be saved.
 enum PhotoUploadError {
+  /// the phone had no network when the save started, so nothing was tried
+  offline,
+
   /// at least one file never reached Storage
   someFailed,
 
@@ -162,6 +198,19 @@ Future<List<String>> uploadGallery({
   required String uid,
 }) async {
   if (files.isEmpty) return const [];
+
+  //no network, no attempt - see the note at the top
+  if (isOffline(await Connectivity().checkConnectivity())) {
+    throw PhotoUploadFailure(
+      PhotoUploadError.offline,
+      arrived: 0,
+      total: files.length,
+    );
+  }
+
+  //set here rather than once at startup so the limit lives with the uploads
+  //it is about; setting it again is free
+  FirebaseStorage.instance.setMaxUploadRetryTime(kUploadRetryLimit);
 
   //CONCURRENT ON PURPOSE - three photos one after another is three times the
   //wait on a phone connection. The collision this used to cause was never an

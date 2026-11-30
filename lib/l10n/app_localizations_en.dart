@@ -258,12 +258,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addGender => 'Select your gender';
 
   @override
-  String get male => 'Male';
-
-  @override
-  String get female => 'Female';
-
-  @override
   String get noMoreProfiles => 'No more profiles to show!';
 
   @override
@@ -2063,4 +2057,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get photoUploadFailed =>
       'Some of your photos didn\'t upload. Check your connection and try again.';
+
+  @override
+  String get photosNotSavedOffline =>
+      'You\'re offline, so your photos weren\'t saved. Try again once you\'re back online.';
+
+  @override
+  String get actionPass => 'Pass';
+
+  @override
+  String get actionSuperLike => 'Super like';
+
+  @override
+  String get actionLike => 'Like';
+
+  @override
+  String notificationsUnread(int count) {
+    return 'Notifications, $count unread';
+  }
+
+  @override
+  String get addPhoto => 'Add a photo';
+
+  @override
+  String photoNumber(int number) {
+    return 'Photo $number';
+  }
+
+  @override
+  String get photoReorderHint => 'Long press and drag to reorder';
+
+  @override
+  String get changeProfilePhoto => 'Change profile picture';
+
+  @override
+  String removePhoto(int number) {
+    return 'Remove photo $number';
+  }
 }

@@ -263,12 +263,6 @@ class AppLocalizationsEl extends AppLocalizations {
   String get addGender => 'Επίλεξε το φύλο σου';
 
   @override
-  String get male => 'Άνδρας';
-
-  @override
-  String get female => 'Γυναίκα';
-
-  @override
   String get noMoreProfiles => 'Δεν υπάρχουν άλλα προφίλ!';
 
   @override
@@ -2073,4 +2067,42 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get photoUploadFailed =>
       'Κάποιες φωτογραφίες δεν ανέβηκαν. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.';
+
+  @override
+  String get photosNotSavedOffline =>
+      'Είσαι εκτός σύνδεσης, οπότε οι φωτογραφίες σου δεν αποθηκεύτηκαν. Δοκίμασε ξανά μόλις συνδεθείς.';
+
+  @override
+  String get actionPass => 'Προσπέραση';
+
+  @override
+  String get actionSuperLike => 'Super like';
+
+  @override
+  String get actionLike => 'Μου αρέσει';
+
+  @override
+  String notificationsUnread(int count) {
+    return 'Ειδοποιήσεις, $count μη αναγνωσμένες';
+  }
+
+  @override
+  String get addPhoto => 'Πρόσθεσε φωτογραφία';
+
+  @override
+  String photoNumber(int number) {
+    return 'Φωτογραφία $number';
+  }
+
+  @override
+  String get photoReorderHint =>
+      'Πάτα παρατεταμένα και σύρε για να αλλάξεις τη σειρά';
+
+  @override
+  String get changeProfilePhoto => 'Αλλαγή φωτογραφίας προφίλ';
+
+  @override
+  String removePhoto(int number) {
+    return 'Αφαίρεση φωτογραφίας $number';
+  }
 }

@@ -385,7 +385,9 @@ class _EditProfileState extends State<EditProfile> {
         SnackBar(
           content: Text(
             e is PhotoUploadFailure
-                ? text.photoUploadFailed
+                ? (e.reason == PhotoUploadError.offline
+                      ? text.photosNotSavedOffline
+                      : text.photoUploadFailed)
                 : text.errorOccured,
           ),
           duration: const Duration(seconds: 4),
@@ -415,70 +417,79 @@ class _EditProfileState extends State<EditProfile> {
           if (didPop) return;
           await _saveAndExit();
         },
-        child: SafeArea(
-          child: LoadingOverlay(
-            isLoading: _isLoading,
-            child: Scaffold(
-              appBar: AppBar(
-                centerTitle: true,
-                //rebuilt on every frame of the slide, so the line tracks the
-                //body instead of animating separately
-                title: AnimatedBuilder(
-                  animation: _pages,
-                  builder: (context, _) => ProfileTabs(
-                    progress: _pages.hasClients && _pages.page != null
-                        ? _pages.page!
-                        : 0,
-                    onSelect: _selectTab,
+        //THE PAGE'S OWN COLOUR UNDER THE SYSTEM BARS. The SafeArea is outside
+        //the Scaffold, so the strips it keeps clear - status bar and gesture
+        //bar - showed the window behind the route, which is black: two black
+        //bands on a light page.
+        child: ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: SafeArea(
+            child: LoadingOverlay(
+              isLoading: _isLoading,
+              child: Scaffold(
+                appBar: AppBar(
+                  centerTitle: true,
+                  //rebuilt on every frame of the slide, so the line tracks the
+                  //body instead of animating separately
+                  title: AnimatedBuilder(
+                    animation: _pages,
+                    builder: (context, _) => ProfileTabs(
+                      progress: _pages.hasClients && _pages.page != null
+                          ? _pages.page!
+                          : 0,
+                      onSelect: _selectTab,
+                    ),
                   ),
+                  automaticallyImplyLeading: true,
                 ),
-                automaticallyImplyLeading: true,
-              ),
-              body: PageView(
-                controller: _pages,
-                //Swipe between Edit and View, EXCEPT while a photo is being
-                //dragged. The long press has already won the gesture arena by
-                //then, so the PageView would not steal the drag anyway - but
-                //locking it means the page cannot creep sideways while
-                //somebody is carefully placing a photo near the screen edge.
-                physics: _dragFrom != null
-                    ? const NeverScrollableScrollPhysics()
-                    : const PageScrollPhysics(),
-                children: [
-                  CustomScrollView(
-                    slivers: [
-                      SliverStagger(
-                        padding: EdgeInsets.zero,
-                        children: [
-                          //=========================== PHOTOS ===========================
-                          SectionHeader(text.photos),
-                          //3 per row, 2 rows, sized so the whole grid plus the
-                          //first section fits above the fold.
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: _buildPhotoGrid(),
-                          ),
-                          const SizedBox(height: 16),
-                          CardGroup(
-                            dividers: true,
-                            children: [
-                              NavRow(
-                                icon: Icons.auto_stories_outlined,
-                                label: text.addStoryToPhoto,
-                                onTap: _openPhotoStories,
+                body: PageView(
+                  controller: _pages,
+                  //Swipe between Edit and View, EXCEPT while a photo is being
+                  //dragged. The long press has already won the gesture arena by
+                  //then, so the PageView would not steal the drag anyway - but
+                  //locking it means the page cannot creep sideways while
+                  //somebody is carefully placing a photo near the screen edge.
+                  physics: _dragFrom != null
+                      ? const NeverScrollableScrollPhysics()
+                      : const PageScrollPhysics(),
+                  children: [
+                    CustomScrollView(
+                      slivers: [
+                        SliverStagger(
+                          padding: EdgeInsets.zero,
+                          children: [
+                            //=========================== PHOTOS ===========================
+                            SectionHeader(text.photos),
+                            //3 per row, 2 rows, sized so the whole grid plus the
+                            //first section fits above the fold.
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
                               ),
-                            ],
-                          ),
+                              child: _buildPhotoGrid(),
+                            ),
+                            const SizedBox(height: 16),
+                            CardGroup(
+                              dividers: true,
+                              children: [
+                                NavRow(
+                                  icon: Icons.auto_stories_outlined,
+                                  label: text.addStoryToPhoto,
+                                  onTap: _openPhotoStories,
+                                ),
+                              ],
+                            ),
 
-                          ...profileFieldSections(context),
+                            ...profileFieldSections(context),
 
-                          const SizedBox(height: 32),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const ViewProfileBody(),
-                ],
+                            const SizedBox(height: 32),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const ViewProfileBody(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -674,40 +685,49 @@ class _EditProfileState extends State<EditProfile> {
       children: [
         // 1. The Main Photo Slot
         Positioned.fill(
-          child: SpringPress(
-            child: GestureDetector(
-              onTap: () => _openPhoto(index),
-              child: Container(
-                decoration: BoxDecoration(
-                  //TRANSPARENT UNDER A PHOTO. While the photo is flying to the
-                  //detail page the Hero leaves an empty placeholder here, and a
-                  //filled box reads as a white hole punched in the grid.
-                  //Transparent means the page background shows through, so the
-                  //slot looks like it travelled with the photo.
-                  //
-                  //Empty slots keep a fill, since that box IS the "add a photo"
-                  //target. Theme colours, so it follows dark mode.
-                  color: photo != null
-                      ? Colors.transparent
-                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  boxShadow: AppShadows.card,
+          //an icon or a picture is all there is to read, so it is said in
+          //words; the long press that reorders is said as a hint
+          child: Semantics(
+            button: true,
+            label: photo != null ? text.photoNumber(index + 1) : text.addPhoto,
+            hint: photo != null ? text.photoReorderHint : null,
+            child: SpringPress(
+              child: GestureDetector(
+                onTap: () => _openPhoto(index),
+                child: Container(
+                  decoration: BoxDecoration(
+                    //TRANSPARENT UNDER A PHOTO. While the photo is flying to the
+                    //detail page the Hero leaves an empty placeholder here, and a
+                    //filled box reads as a white hole punched in the grid.
+                    //Transparent means the page background shows through, so the
+                    //slot looks like it travelled with the photo.
+                    //
+                    //Empty slots keep a fill, since that box IS the "add a photo"
+                    //target. Theme colours, so it follows dark mode.
+                    color: photo != null
+                        ? Colors.transparent
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    boxShadow: AppShadows.card,
+                  ),
+                  child: photo != null
+                      ? Hero(
+                          tag: _photoHeroTag(index),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            child: _SlotImage(slot: photo),
+                          ),
+                        )
+                      : Center(
+                          child: Icon(
+                            Icons.add,
+                            size: 32,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                 ),
-                child: photo != null
-                    ? Hero(
-                        tag: _photoHeroTag(index),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          child: _SlotImage(slot: photo),
-                        ),
-                      )
-                    : Center(
-                        child: Icon(
-                          Icons.add,
-                          size: 32,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
               ),
             ),
           ),
@@ -718,12 +738,17 @@ class _EditProfileState extends State<EditProfile> {
         // instead of an X. This is also what guarantees the user always keeps
         // at least one photo - removing any other slot can't reach zero.
         if (showBadges && photo != null && index == 0)
-          _PhotoCornerButton(icon: Icons.edit, onTap: () => _pickImage(0)),
+          _PhotoCornerButton(
+            icon: Icons.edit,
+            label: text.changeProfilePhoto,
+            onTap: () => _pickImage(0),
+          ),
 
         // 3. The remove button, on every other photo
         if (showBadges && photo != null && index != 0)
           _PhotoCornerButton(
             icon: Icons.close,
+            label: text.removePhoto(index + 1),
             onTap: () {
               //never below the minimum, the same rule signup enforces
               if (_photos.whereType<_PhotoSlot>().length <= kMinPhotos) {
@@ -771,9 +796,14 @@ class _EditProfileState extends State<EditProfile> {
 //the reorder animation and reads as detached from its photo.
 class _PhotoCornerButton extends StatelessWidget {
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
-  const _PhotoCornerButton({required this.icon, required this.onTap});
+  const _PhotoCornerButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   //gap between the button and the photo's top and right edges
   static const double _inset = 8;
@@ -783,21 +813,25 @@ class _PhotoCornerButton extends StatelessWidget {
     return Positioned(
       top: _inset,
       right: _inset,
-      child: SpringPress(
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              //deeper and quieter than the bright primary, so the button sits
-              //on the photo instead of shouting over it
-              color: AppColors.primaryDeep,
-              //a rounded square, not a circle: reads as a button rather than a
-              //notification dot
-              borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Semantics(
+        button: true,
+        label: label,
+        child: SpringPress(
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                //deeper and quieter than the bright primary, so the button sits
+                //on the photo instead of shouting over it
+                color: AppColors.primaryDeep,
+                //a rounded square, not a circle: reads as a button rather than a
+                //notification dot
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Icon(icon, color: AppColors.onPrimary, size: 16),
             ),
-            child: Icon(icon, color: AppColors.onPrimary, size: 16),
           ),
         ),
       ),
