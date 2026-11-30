@@ -10,7 +10,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
-import 'package:foitifinder/pages/auth_pages/login.dart';
 import 'package:foitifinder/providers/notifications_provider.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/services/error_reporting.dart';
@@ -20,6 +19,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:foitifinder/theme/app_theme.dart';
 import 'package:foitifinder/wrappers/auth_wrapper.dart';
 import 'package:foitifinder/wrappers/internet_wrapper.dart';
+import 'package:foitifinder/wrappers/sign_out_reset.dart';
 import 'package:foitifinder/wrappers/version_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
@@ -85,6 +85,8 @@ Future<void> _startApp() async {
   //swipes that could not be delivered live on disk until they can be - see
   //swipe_queue.dart. Set up before any UI, because the deck uses it.
   SwipeQueue.init(prefs);
+  //any sign-out, from anywhere, lands on the login screen - see the file
+  watchFirebaseSignOut();
   //APP CHECK PROVES THE CALLER IS THIS APP, not a script with a stolen key.
   //
   //AndroidProvider.debug sends a token that only works for devices registered
@@ -122,10 +124,9 @@ class FoitiFinder extends StatelessWidget {
     return MaterialApp(
       title: 'FoitiFinder',
       scaffoldMessengerKey: globalMessengerKey,
+      //for sign_out_reset.dart, which rebuilds the stack from outside it
+      navigatorKey: rootNavigatorKey,
       debugShowCheckedModeBanner: false,
-      routes: {
-        '/login': (context) => const LoginPage(),
-      },
       //visual styling lives in lib/theme/ (tokens + AppTheme)
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

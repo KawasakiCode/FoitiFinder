@@ -18,11 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:foitifinder/constants/legal.dart';
 import 'package:foitifinder/utils/legal_launcher.dart';
-import 'package:foitifinder/providers/notifications_provider.dart';
-import 'package:foitifinder/providers/profile_provider.dart';
-import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
-import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/theme/app_colors.dart';
@@ -55,13 +51,13 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
   }
 
   void deleteUser() async {
-
-    final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
-    final settings = Provider.of<SettingsProvider>(context, listen: false);
-    final notifications = Provider.of<NotificationsProvider>(
-      context,
-      listen: false,
-    );
+    //Read up front: deleting signs the user out, and sign_out_reset.dart then
+    //replaces every page - this one, and the loading dialog over it - with the
+    //login screen and clears the caches. Nothing here navigates after a
+    //successful delete. The messenger belongs to the app, not this page, so
+    //the confirmation survives the reset.
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = text.snackbarSuccessDeletion;
 
     final user = FirebaseAuth.instance.currentUser!;
     final password = _passwordController.text.trim();
@@ -80,7 +76,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
 
     try {
       // Show loading indicator
-      if (!context.mounted) return;
+      if (!mounted) return;
       showAppDialog(
         context: context,
         barrierDismissible: false,
@@ -103,30 +99,16 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       // Delete the user account from Firebase Auth
       await user.delete();
 
-      // Close loading indicator
-      if (!mounted) return;
-      Navigator.of(context).pop();
-
-      // Navigate to login page and clear navigation stack
-      // Clear user from SharedPreferences and Provider
-      await settings.clearData();
-      await profileProvider.clearData();
-      notifications.clear();
-      if (!mounted) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-
-      // Show success message
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
-          content: Text(text.snackbarSuccessDeletion),
+          content: Text(deleted),
           backgroundColor: Colors.green,
           duration: Duration(seconds: 3),
         ),
       );
     } on FirebaseAuthException catch (e) {
       // Close loading indicator if still showing
-      if (!context.mounted) return;
+      if (!mounted) return;
       Navigator.of(context).pop();
 
       String errorMessage;
@@ -150,7 +132,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
           errorMessage = '${text.generalError} ${e.message}';
       }
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(errorMessage),
@@ -160,10 +142,10 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
       );
     } catch (e) {
       // Close loading indicator if still showing
-      if (!context.mounted) return;
+      if (!mounted) return;
       Navigator.of(context).pop();
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${text.unexpectedError} $e'),

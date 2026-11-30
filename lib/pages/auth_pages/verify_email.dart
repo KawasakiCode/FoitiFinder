@@ -10,15 +10,11 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/pages/sign_up_set_up/instagram_page.dart';
-import 'package:foitifinder/providers/notifications_provider.dart';
-import 'package:foitifinder/providers/profile_provider.dart';
-import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/widgets/loading_overlay.dart';
 import 'package:foitifinder/widgets/polish.dart';
 import 'package:foitifinder/widgets/primary_button.dart';
-import 'package:provider/provider.dart';
 import 'package:foitifinder/widgets/app_dialog.dart';
 
 class VerifyEmail extends StatefulWidget {
@@ -154,16 +150,10 @@ class _VerifyEmailState extends State<VerifyEmail> with WidgetsBindingObserver {
 
   //Delete the unverified account so its email is freed (a mistyped address may
   //belong to a real student who'd otherwise be locked out by "email already in
-  //use"). Deletes the Firebase user, wipes cached profile/settings, and the auth
-  //router then drops back to login. Re-auths first if the session is stale.
+  //use"). Deletes the Firebase user; sign_out_reset.dart then wipes the cached
+  //profile/settings and drops back to login. Re-auths first if the session is
+  //stale.
   Future<void> _deleteAccount() async {
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final settings = Provider.of<SettingsProvider>(context, listen: false);
-    final notifications = Provider.of<NotificationsProvider>(
-      context,
-      listen: false,
-    );
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -187,12 +177,8 @@ class _VerifyEmailState extends State<VerifyEmail> with WidgetsBindingObserver {
         await user.reauthenticateWithCredential(cred);
         await user.delete();
       }
-
-      //clear cached profile/settings so a later login can't read stale data
-      await settings.clearData();
-      await profileProvider.clearData();
-      notifications.clear();
-      //authStateChanges -> AuthWrapper -> LoginPage (this page is its content)
+      //the delete signed the user out; sign_out_reset.dart clears the caches
+      //and brings up the login screen
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);

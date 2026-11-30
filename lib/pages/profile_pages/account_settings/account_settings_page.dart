@@ -35,10 +35,8 @@ import 'package:foitifinder/pages/profile_pages/account_settings/delete_account_
 import 'package:foitifinder/pages/profile_pages/account_settings/gender_page.dart';
 import 'package:foitifinder/pages/profile_pages/account_settings/removed_matches_page.dart';
 import 'package:foitifinder/pages/profile_pages/shared/save_profile_field.dart';
-import 'package:foitifinder/providers/notifications_provider.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/pages/profile_pages/shared/prefecture_dialog.dart';
-import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/utils/age.dart';
 import 'package:foitifinder/utils/height.dart';
@@ -65,7 +63,6 @@ class AccountSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = AppLocalizations.of(context)!;
-    final settings = Provider.of<SettingsProvider>(context, listen: false);
     //listen: true so an edit - and a revert after a failed save - shows up
     //here immediately
     final user = Provider.of<ProfileProvider>(context).currentUser;
@@ -175,25 +172,9 @@ class AccountSettingsPage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: SpringPress(
                     child: TextButton(
-                      onPressed: () async {
-                        await FirebaseAuth.instance.signOut();
-                        await settings.clearData();
-                        if (!context.mounted) return;
-                        await Provider.of<ProfileProvider>(
-                          context,
-                          listen: false,
-                        ).clearData();
-                        if (!context.mounted) return;
-                        //the next account must not inherit this one's bell
-                        Provider.of<NotificationsProvider>(
-                          context,
-                          listen: false,
-                        ).clear();
-                        if (!context.mounted) return;
-                        Navigator.of(
-                          context,
-                        ).pushNamedAndRemoveUntil('/login', (route) => false);
-                      },
+                      //signing out is all it takes: sign_out_reset.dart
+                      //clears the caches and brings up the login screen
+                      onPressed: () => FirebaseAuth.instance.signOut(),
                       child: Text(
                         text.logout,
                         style: const TextStyle(
