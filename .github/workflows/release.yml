@@ -145,6 +145,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: android ndk
+        # THE RUNNER DOES NOT HAVE THE PINNED NDK, and Gradle will not fetch
+        # it until the SDK licences are accepted - which a developer machine
+        # did once in Android Studio and a fresh runner never has. The build
+        # failed with LicenceNotAcceptedException for ndk;<version>.
+        #
+        # The version is read from build.gradle.kts rather than repeated
+        # here, so bumping ndkVersion cannot leave this installing the old one.
+        run: |
+          ndk=$(sed -n 's/.*ndkVersion *= *"\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -n1)
+          if [ -z "$ndk" ]; then
+            echo "::error::Could not read ndkVersion from android/app/build.gradle.kts."
+            exit 1
+          fi
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;$ndk" > /dev/null
+          echo "installed ndk $ndk"
+
       - uses: subosito/flutter-action@v2
         with:
           # the version flutter.yml pins, so the release is built by the same
