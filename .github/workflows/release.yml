@@ -19,6 +19,11 @@
 #   ANDROID_KEY_ALIAS          keyAlias
 #   SENTRY_DSN_FLUTTER         the Flutter Sentry project's DSN
 #
+# The keystore, copied to the clipboard from the repo root in PowerShell
+# (storeFile in key.properties is relative to android/app):
+#
+#   $p = (Select-String '^storeFile=(.*)' android\key.properties).Matches[0].Groups[1].Value.Trim(); if (-not [IO.Path]::IsPathRooted($p)) { $p = Join-Path android\app $p }; [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $p))) | Set-Clipboard
+#
 # NEVER THE DEBUG KEY. build.gradle.kts falls back to debug signing when
 # key.properties is missing, which is right for a second PC and wrong for
 # anything handed to another person: an APK signed with a different key cannot
@@ -111,7 +116,22 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          # WHITESPACE STRIPPED FIRST. Copied on Windows, the value arrives
+          # with \r\n line endings or a trailing newline, and GNU base64
+          # refuses a \r as invalid input. Spaces and line breaks are never
+          # part of base64, so dropping all of them loses nothing.
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' \
+              | base64 --decode > android/app/release.jks 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not base64. Re-copy it with the"
+            echo "::error::command in the README of this workflow and paste it again."
+            exit 1
+          fi
+          # a keystore is binary and several KB; a few bytes means the secret
+          # held something else (a path, a password) that happened to decode
+          if [ "$(wc -c < android/app/release.jks)" -lt 1000 ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 decoded to $(wc -c < android/app/release.jks) bytes - that is not a keystore."
+            exit 1
+          fi
           # storeFile is resolved from android/app, where the keystore was put
           {
             printf 'storeFile=release.jks\n'
