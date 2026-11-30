@@ -1,0 +1,187 @@
+# Builds the release APK and publishes it on the repository's Releases page.
+#
+#   - push a tag:        git tag v1.0.0 && git push origin v1.0.0
+#   - or by hand:        Actions tab -> release -> Run workflow
+#
+# Either way the release is named after `version:` in pubspec.yaml, so bump
+# that first. A pushed tag that disagrees with pubspec fails the run rather
+# than publishing an APK whose About screen says a different version than
+# the release it came from.
+#
+# WHAT IT NEEDS, all repository secrets (Settings -> Secrets and variables ->
+# Actions). The run checks for every one of them before building:
+#
+#   FIREBASE_OPTIONS_DART      lib/firebase_options.dart (flutter.yml uses it too)
+#   GOOGLE_SERVICES_JSON       android/app/google-services.json
+#   ANDROID_KEYSTORE_BASE64    the release keystore, base64
+#   ANDROID_KEYSTORE_PASSWORD  storePassword from android/key.properties
+#   ANDROID_KEY_PASSWORD       keyPassword
+#   ANDROID_KEY_ALIAS          keyAlias
+#   SENTRY_DSN_FLUTTER         the Flutter Sentry project's DSN
+#
+# NEVER THE DEBUG KEY. build.gradle.kts falls back to debug signing when
+# key.properties is missing, which is right for a second PC and wrong for
+# anything handed to another person: an APK signed with a different key cannot
+# update one signed with the real key, and the Firebase API key restriction is
+# tied to the real certificate. So a missing signing secret fails the run, and
+# the built APK's certificate is checked before it is published.
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# creating a release and its tag
+permissions:
+  contents: write
+
+# two releases racing for the same tag would publish whichever finished last
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+
+    env:
+      # Not a secret: it is compiled into every APK and printed in the README.
+      API_BASE_URL: https://python-backend-cm13.onrender.com
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: version
+        id: version
+        # pubspec's `version: 1.0.0+1` -> name 1.0.0, tag v1.0.0
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          full=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          name=${full%%+*}
+          tag="v${name}"
+          if [ "$EVENT" = "push" ] && [ "$REF_NAME" != "$tag" ]; then
+            echo "::error::Tag $REF_NAME does not match pubspec.yaml ($full). Bump the version or tag $tag."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "building $full as $tag"
+
+      - name: every secret is there
+        env:
+          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SENTRY_DSN_FLUTTER: ${{ secrets.SENTRY_DSN_FLUTTER }}
+        run: |
+          missing=0
+          for name in FIREBASE_OPTIONS_DART GOOGLE_SERVICES_JSON \
+                      ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD \
+                      ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS SENTRY_DSN_FLUTTER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      # Every file below is written from an environment variable, never by
+      # interpolating the secret into the script: the shell would read a $ or
+      # a backtick inside it as code.
+      - name: firebase config
+        env:
+          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+
+      - name: signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          # storeFile is resolved from android/app, where the keystore was put
+          {
+            printf 'storeFile=release.jks\n'
+            printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
+          } > android/key.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          # the version flutter.yml pins, so the release is built by the same
+          # Flutter the tests passed on
+          flutter-version: '3.41.3'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # THE SUITE AGAIN, on the exact commit being released. flutter.yml only
+      # runs on pushes that touch the app, and a tag is not one of those.
+      - name: tests
+        run: flutter test
+
+      - name: build
+        env:
+          SENTRY_DSN_FLUTTER: ${{ secrets.SENTRY_DSN_FLUTTER }}
+        run: |
+          flutter build apk --release \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=SENTRY_DSN="$SENTRY_DSN_FLUTTER"
+
+      - name: signed with the release key
+        id: apk
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          cert=$(keytool -printcert -jarfile "$apk")
+          echo "$cert" | grep -E 'Owner|SHA256'
+          if echo "$cert" | grep -q 'CN=Android Debug'; then
+            echo "::error::The APK is signed with the debug key. Check the signing secrets."
+            exit 1
+          fi
+          out="FoitiFinder-${NAME}.apk"
+          cp "$apk" "$out"
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+
+      - name: publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: FoitiFinder ${{ steps.version.outputs.name }}
+          # the tag points at the commit that was built, also when run by hand
+          target_commitish: ${{ github.sha }}
+          files: ${{ steps.apk.outputs.file }}
+          fail_on_unmatched_files: true
+          body: |
+            Android APK for FoitiFinder ${{ steps.version.outputs.name }}.
+
+            **Install:** download `${{ steps.apk.outputs.file }}` on an Android phone and open it. Android will ask you to allow installs from your browser or file manager the first time.
+
+            **Log in** with the shared demo account from the [README](https://github.com/${{ github.repository }}#-try-it). Signing up needs a Greek university email.
+
+      - name: clean up
+        # the runner is discarded anyway; this keeps the keys out of any later
+        # step somebody adds below
+        if: always()
+        run: rm -f android/app/release.jks android/key.properties android/app/google-services.json lib/firebase_options.dart
