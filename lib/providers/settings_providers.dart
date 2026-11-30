@@ -11,6 +11,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:foitifinder/models/settings_model.dart';
 import 'package:foitifinder/models/user_model.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/utils/interested_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -284,13 +285,10 @@ class SettingsProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  //Add or remove a gender from the preference
+  //Add or remove a gender from the preference. Everyone cannot be combined
+  //with the others - see utils/interested_in.dart.
   void addRemovePreferredGender(String gender, {bool saveToDb = true}) {
-    if (_preferredGender.contains(gender)) {
-      _preferredGender.remove(gender);
-    } else {
-      _preferredGender.add(gender);
-    }
+    _preferredGender = toggleInterestedIn(_preferredGender, gender);
     notifyListeners();
     if (saveToDb) {
       _savePreferredGender();
