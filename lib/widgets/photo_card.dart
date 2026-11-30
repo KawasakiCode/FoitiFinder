@@ -542,17 +542,20 @@ class _CardActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = AppLocalizations.of(context)!;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         SwipeActionButton(
           icon: Icons.close,
+          label: text.actionPass,
           gradient: AppColors.passGradient,
           size: 56,
           onPressed: onPass,
         ),
         SwipeActionButton(
           icon: Icons.star,
+          label: text.actionSuperLike,
           //GREY WHEN THERE ARE NONE LEFT, but still pressable: the tap is how
           //the user is told why, and a dead button explains nothing.
           gradient: superLikeAvailable
@@ -563,6 +566,7 @@ class _CardActions extends StatelessWidget {
         ),
         SwipeActionButton(
           icon: Icons.favorite,
+          label: text.actionLike,
           gradient: AppColors.likeGradient,
           size: 56,
           onPressed: onLike,
@@ -576,6 +580,10 @@ class _CardActions extends StatelessWidget {
 //literally the same widget wherever a decision is made.
 class SwipeActionButton extends StatelessWidget {
   final IconData icon;
+
+  /// What a screen reader says. Required: the button is only an icon, so
+  /// without it TalkBack announced three identical unlabelled buttons.
+  final String label;
   final Gradient gradient;
   final double size;
   final VoidCallback? onPressed;
@@ -583,6 +591,7 @@ class SwipeActionButton extends StatelessWidget {
   const SwipeActionButton({
     super.key,
     required this.icon,
+    required this.label,
     required this.gradient,
     required this.size,
     this.onPressed,
@@ -591,22 +600,27 @@ class SwipeActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     //null on the cards behind the top one, which must not react to a touch
-    return SpringPress(
+    return Semantics(
+      button: true,
       enabled: onPressed != null,
-      child: GestureDetector(
-        onTap: onPressed,
-        //animated so the star eases to grey when the last one is spent
-        child: AnimatedContainer(
-          duration: AppMotion.base,
-          curve: AppMotion.standard,
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            gradient: gradient,
-            shape: BoxShape.circle,
-            boxShadow: AppShadows.card,
+      label: label,
+      child: SpringPress(
+        enabled: onPressed != null,
+        child: GestureDetector(
+          onTap: onPressed,
+          //animated so the star eases to grey when the last one is spent
+          child: AnimatedContainer(
+            duration: AppMotion.base,
+            curve: AppMotion.standard,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              gradient: gradient,
+              shape: BoxShape.circle,
+              boxShadow: AppShadows.card,
+            ),
+            child: Icon(icon, color: Colors.white, size: 24),
           ),
-          child: Icon(icon, color: Colors.white, size: 24),
         ),
       ),
     );

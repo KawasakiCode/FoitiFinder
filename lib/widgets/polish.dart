@@ -786,12 +786,15 @@ class GlassCircleButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.onPressed,
-    this.tooltip,
+    required this.tooltip,
   });
 
   final IconData icon;
   final VoidCallback onPressed;
-  final String? tooltip;
+
+  /// Also what a screen reader says. Required: an icon alone is announced as
+  /// an unlabelled button.
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {

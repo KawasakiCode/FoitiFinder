@@ -93,40 +93,50 @@ class NotificationsBell extends StatelessWidget {
     final unread = context.watch<NotificationsProvider>().unreadCount;
 
     return IconButton(
-      tooltip: text.notifications,
+      //THE COUNT GOES IN THE LABEL. The badge is a bare number, so a screen
+      //reader used to announce the bell as "1"; it is excluded below and said
+      //in words here instead.
+      tooltip: unread > 0
+          ? text.notificationsUnread(unread)
+          : text.notifications,
       onPressed: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const NotificationsPage()),
       ),
-      icon: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Icon(unread > 0 ? Icons.notifications : Icons.notifications_none),
-          if (unread > 0)
-            Positioned(
-              //sits on the bell's shoulder, outside its box
-              right: -4,
-              top: -4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.error,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                constraints: const BoxConstraints(minWidth: 18),
-                child: Text(
-                  unread > kBadgeMax ? '$kBadgeMax+' : '$unread',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: theme.colorScheme.onError,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
+      icon: ExcludeSemantics(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(unread > 0 ? Icons.notifications : Icons.notifications_none),
+            if (unread > 0)
+              Positioned(
+                //sits on the bell's shoulder, outside its box
+                right: -4,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.error,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  constraints: const BoxConstraints(minWidth: 18),
+                  child: Text(
+                    unread > kBadgeMax ? '$kBadgeMax+' : '$unread',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: theme.colorScheme.onError,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

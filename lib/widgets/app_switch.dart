@@ -69,6 +69,9 @@ class AppSwitch extends StatelessWidget {
     return Semantics(
       toggled: value,
       enabled: enabled,
+      //the tap a screen reader performs on a double tap; the GestureDetector
+      //below handles fingers
+      onTap: enabled ? () => onChanged!(!value) : null,
       child: GestureDetector(
         //the whole track is the target, not just the thumb
         behavior: HitTestBehavior.opaque,

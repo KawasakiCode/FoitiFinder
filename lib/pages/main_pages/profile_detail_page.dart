@@ -314,12 +314,14 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> {
           child: GlassCircleButton(
             icon: Icons.arrow_back,
             onPressed: () => Navigator.pop(context),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           ),
         ),
         actions: [
           GlassCircleButton(
             icon: Icons.more_vert,
             onPressed: () => _showReportMenu(context),
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
           ),
           const SizedBox(width: 8),
         ],
@@ -649,6 +651,7 @@ class _DecisionBar extends StatelessWidget {
           children: [
             SwipeActionButton(
               icon: Icons.close,
+              label: AppLocalizations.of(context)!.actionPass,
               gradient: AppColors.passGradient,
               size: 56,
               onPressed: () => onDecide(ProfileDecision.pass),
@@ -656,6 +659,7 @@ class _DecisionBar extends StatelessWidget {
             if (showSuperLike)
               SwipeActionButton(
                 icon: Icons.star,
+                label: AppLocalizations.of(context)!.actionSuperLike,
                 //grey once the week's two are gone; still pressable, since
                 //the tap is what explains why
                 gradient: superLikeAvailable
@@ -666,6 +670,7 @@ class _DecisionBar extends StatelessWidget {
               ),
             SwipeActionButton(
               icon: Icons.favorite,
+              label: AppLocalizations.of(context)!.actionLike,
               gradient: AppColors.likeGradient,
               size: 56,
               onPressed: () => onDecide(ProfileDecision.like),

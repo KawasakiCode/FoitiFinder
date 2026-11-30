@@ -171,16 +171,23 @@ class SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.titleMedium),
-          ),
-          const SizedBox(width: 16),
-          AppSwitch(value: value, onChanged: onChanged),
-        ],
+    //ONE NODE FOR THE ROW: the label and the switch were separate, so a
+    //screen reader announced the text, then an unlabelled switch
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 16),
+            AppSwitch(value: value, onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }
