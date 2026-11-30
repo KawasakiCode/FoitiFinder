@@ -314,9 +314,11 @@ class ApiService {
         List<CardData> cards = body.map((dynamic item) => CardData.fromPostgresRow(item)).toList();
         return cards;
       }
-      else {
-        return [];
-      }
+      //A FAILURE, NOT AN EMPTY FEED. Returning [] here told the deck the
+      //pool was exhausted, so a server error (a cold start, a 500) put up
+      //"No more profiles to show" exactly like running out of people. The
+      //deck treats a throw as "keep what you have and try again later".
+      throw http.ClientException('feed answered ${response.statusCode}', url);
     } catch (e) {
       rethrow;
     }

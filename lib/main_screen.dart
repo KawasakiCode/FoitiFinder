@@ -11,6 +11,7 @@ import 'package:foitifinder/l10n/app_localizations.dart';
 import 'package:foitifinder/models/matches_model.dart';
 import 'package:foitifinder/pages/main_pages/matches_page.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/services/connectivity.dart';
 import 'package:foitifinder/services/error_reporting.dart';
 import 'package:foitifinder/widgets/top_banner.dart';
 import 'package:foitifinder/providers/notifications_provider.dart';
@@ -97,12 +98,15 @@ class _MainScreenState extends State<MainScreen> {
   void dispose() {
     _pageController.dispose();
     _lifecycle.dispose();
+    _reconnect.cancel();
     super.dispose();
   }
 
   //RESUME IS THE OTHER MOMENT WORTH TRYING. Coming back to the app is the
   //most likely time for a phone to have regained signal since the swipe that
   //failed, and it costs nothing when the queue is empty.
+  late final ReconnectWatch _reconnect;
+
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onResume: () {
       SwipeQueue.instance.flush(uid: widget.uid);
@@ -118,6 +122,11 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _lifecycle;
+    //THE MOMENT THE NETWORK IS BACK, a like that could not be sent is sent -
+    //not on the next launch or resume, which is all there used to be
+    _reconnect = watchReconnect(
+      () => SwipeQueue.instance.flush(uid: widget.uid),
+    );
     _updateFcmToken();
     ApiService.markActive();
 

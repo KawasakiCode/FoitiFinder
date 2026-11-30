@@ -15,6 +15,7 @@ import 'package:foitifinder/pages/main_pages/match_page.dart';
 import 'package:foitifinder/pages/main_pages/profile_detail_page.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/services/api_services.dart';
+import 'package:foitifinder/services/connectivity.dart';
 import 'package:foitifinder/services/swipe_queue.dart';
 import 'package:foitifinder/theme/app_colors.dart';
 import 'package:foitifinder/widgets/main_app_bar.dart';
@@ -58,6 +59,17 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
   final int batchSize = 20; // how many cards to load at a time
   bool _isFetching = false;
   bool _hasNoMoreProfiles = false;
+  //THE LAST FETCH FAILED, as opposed to coming back empty. Offline, the deck
+  //used to fall through to "No more profiles to show! Check back later" -
+  //the same screen as a pool that really is exhausted, telling somebody with
+  //no signal that nobody is left. A failure now leaves the deck as it was
+  //(the cards in hand, or the skeleton if there were none) and is retried
+  //when the network comes back.
+  bool _fetchFailed = false;
+  ReconnectWatch? _reconnect;
+  //the other moment worth retrying: a failure that was the server, not the
+  //network, gets no reconnect - but coming back to the app is a fresh try
+  AppLifecycleListener? _lifecycle;
   //WHICH DECK A REPLY BELONGS TO. Changing a filter throws the deck away and
   //asks again, but a request already in flight answers with people chosen
   //under the OLD criteria - and appending those to the cleared deck would put
@@ -102,6 +114,8 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
     _fetchMoreCards();
     _loadSuperLikesLeft();
     currentIndex = 0;
+    _reconnect = watchReconnect(_retryAfterFailure);
+    _lifecycle = AppLifecycleListener(onResume: _retryAfterFailure);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // We want to pre-cache photos for the Current User (Index 0) and the Next User (Index 1)
@@ -134,6 +148,8 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
   //dispose function
   @override
   void dispose() {
+    _reconnect?.cancel();
+    _lifecycle?.dispose();
     _settings.removeListener(_onSettingsChanged);
     _animationController.dispose();
     super.dispose();
@@ -250,7 +266,6 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
       }
     }
   }
-
   //swiping functions
   //These are shared by the gestures AND the action buttons so a swipe is always
   //registered with the backend no matter how it was triggered.
@@ -270,6 +285,7 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
 
     await _openMatch(card, result);
   }
+
   //A match opens the match page, not a dialog: the page is where this side
   //answers for the match it just created - see match_page.dart - so a match
   //that cannot be opened (an older backend sending no match_id) is better
@@ -279,6 +295,7 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
     //sees the swipe; a retry re-finds the same match and reports false with
     //the id still set. Keying off the id covers both, and a queued swipe that
     //never got a reply leaves the bell as the way in.
+
     final matchId = result.matchId;
     if (matchId == null || !mounted) return;
     await Navigator.push(
@@ -294,7 +311,6 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
       ),
     );
   }
-
 
   //THE SAME ANIMATION FOR TWO DIFFERENT ANSWERS. 'not interested' is chosen
   //from a menu inside the full profile rather than flicked past, so it is a
@@ -457,12 +473,19 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
   //still here (currentIndex only moves forward, and maxHistory keeps the last
   //few cards in the list), so bringing it back is a button, not a rebuild.
 
+  //back online: pick up where the failed fetch left off
+  void _retryAfterFailure() {
+    if (!mounted || !_fetchFailed) return;
+    _fetchMoreCards();
+  }
+
   //This function is responsible for grabbing more cards from the database if less
   //than 10 remain in the active deck
   Future<void> _fetchMoreCards() async {
     //if the user swipes fast this prevents multiple function calls
     if (_isFetching || _hasNoMoreProfiles) return;
     _isFetching = true;
+    _fetchFailed = false;
 
     //which deck this reply will belong to; see _deckGeneration
     final generation = _deckGeneration;
@@ -541,6 +564,7 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
       //above: a failed fetch from a discarded deck must not lower the flag a
       //live one has raised.
       if (generation != _deckGeneration) return;
+      _fetchFailed = true;
     }
     _isFetching = false;
   }
@@ -588,8 +612,12 @@ class _MyHomePageState extends State<MyHomePage> with TickerProviderStateMixin {
                               ? const SizedBox.shrink(key: ValueKey('none'))
                               : _DeckPlaceholder(
                                   key: const ValueKey('placeholder'),
+                                  //a failed fetch is not an empty pool: the
+                                  //skeleton stays until the retry lands
                                   isExhausted: () =>
-                                      !_isFetching && !_hasCardToShow,
+                                      !_isFetching &&
+                                      !_fetchFailed &&
+                                      !_hasCardToShow,
                                   empty: _buildNoMoreCards(),
                                 ),
                         ),
@@ -1072,6 +1100,7 @@ class _DeckSkeleton extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+
                   Bone(width: 160, height: 32, color: bone),
                   const SizedBox(height: 8),
                   Bone(width: 96, height: 16, color: bone),
@@ -1100,4 +1129,3 @@ class _DeckSkeleton extends StatelessWidget {
     );
   }
 }
-
