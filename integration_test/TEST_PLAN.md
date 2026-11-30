@@ -38,7 +38,7 @@ Tags below: **N** needs native automation (Patrol), **2U** needs a second user, 
 
 ## B. The setup flow, in order
 
-- **B1 · P0 — Instagram handle.** Enter `maria pap` → refused. Paste `https://www.instagram.com/maria.pap/?igsh=X` → saved as `maria.pap`. *Expect:* the photo step.
+- **B1 · P0 — Instagram handle.** Type `maria pap` → the space is never accepted; the field holds `mariapap`. Paste `https://www.instagram.com/maria.pap/?igsh=X` → saved as `maria.pap`. *Expect:* the photo step.
 - **B2 · P0 · N — Three photos upload, and all three load.** With 2 photos the button is dimmed; add a third and upload. Then open the profile. *Expect:* three photos, every one loads (no 403), and Storage holds **three** objects under `users/<uid>/gallery/`. *Guards:* the same-millisecond filename collision that turned three photos into two.
 - **B3 · P0 · N — Notifications come straight after the photos, and Allow does not hang.** Tap Allow → OS dialog → Allow. *Expect:* moves on to the age step within a second. *Guards:* the Firestore `update()` on a missing document that left the spinner up forever.
 - **B4 · P0 — "Not now" moves on and is remembered.** Tap Not now; force-stop; relaunch. *Expect:* the age step, not the notifications question again.
@@ -73,7 +73,7 @@ Each: reach the step, force-stop, relaunch. These are the tests that need a devi
 
 - **E1 · P0 · 2U — A mutual like makes a match.** User B (seeded) likes me; I like B. *Expect:* the match page.
 - **E2 · P0 · 2U · N — Sharing the handle notifies the other side, and the push opens the match.** I share; B is told. B taps the push. *Expect:* that match opens with my handle.
-- **E3 · P1 · 2U — Declining a match.** *Expect:* gone for me; B is told it did not go ahead.
+- **E3 · P1 · 2U — Declining a match.** *Expect:* gone for me; my like is turned into a pass; B is told nothing (declining is silent by design).
 - **E4 · P1 — Removing a match from the matches page.** *Expect:* removed, listed under removed matches.
 - **E5 · P2 · 2U — An unanswered match expires after three days.** Shift the match's timestamps in the local DB. *Expect:* gone from both lists on the next open.
 
