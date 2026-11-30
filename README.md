@@ -14,6 +14,21 @@ A Flutter app (`lib/`), a FastAPI + PostgreSQL backend (`backend/`), and Firebas
 
 > The video is from an earlier build and does not yet show matching, the notification bell or the Instagram exchange.
 
+### 🔑 Try it
+
+Sign-up needs a verified Greek university email, so the app has a **shared demo login** instead:
+
+| | |
+|---|---|
+| Email | `predator.dot.games@gmail.com` |
+| Password | `FoitiDemo#2026` |
+
+The demo account lives in a world of its own: it only ever sees demo profiles, and real users never see it. **Every time someone logs in to it, the whole demo world is put back to its starting state** — swipes, matches, reports, profile edits and uploaded photos are all undone, and two of the demo profiles (Danai and Katerina) have already liked you, so a right swipe on either is an instant match. The faces are AI-generated; none of them is a real person. Relaunching the app keeps your session; logging out and back in starts over. The account itself cannot be deleted.
+
+> ⚠️ Two people logged in to the demo at the same moment share one world, and the second login resets the first one's session.
+
+How it works: [`backend/demo_world.py`](backend/demo_world.py). To build or rebuild it: [`backend/tools/demo_account.py`](backend/tools/demo_account.py).
+
 ---
 
 ## What it does
