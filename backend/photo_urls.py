@@ -50,12 +50,32 @@ def expected_prefix(uid: str) -> str | None:
     if not bucket:
         return None
 
+    return download_url_base(bucket, f"users/{uid}/gallery/")
+
+
+def download_url_base(bucket: str, object_name: str) -> str:
+    """The download URL of a Storage object, up to (not including) the '?'.
+
+    BUILT, NOT PARSED. Going from an object to its URL is a quote(); going
+    from a URL back to an object is parsing somebody else's format. So code
+    that needs to know whether a stored URL points at an object builds the
+    object's URL and compares.
+    """
     #THE PATH IS ENCODED INSIDE THE URL. Storage puts the object name in one
     #path segment, so the slashes in users/<uid>/gallery become %2F - and a
     #prefix built with real slashes would match nothing and refuse every
     #photo the app has ever uploaded.
-    path = quote(f"users/{uid}/gallery/", safe="")
-    return f"{_HOST}{bucket}/o/{path}"
+    return f"{_HOST}{bucket}/o/{quote(object_name, safe='')}"
+
+
+def points_at(url: str, bucket: str, object_name: str) -> bool:
+    """Whether `url` is a download URL for exactly this object.
+
+    The '?' matters: without it, gallery/12-1.jpg would also claim the URL of
+    gallery/12-1.jpg.bak.
+    """
+    base = download_url_base(bucket, object_name)
+    return url == base or url.startswith(base + "?")
 
 
 def is_ours(url: str, uid: str) -> bool:

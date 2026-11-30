@@ -1,8 +1,9 @@
 """Photos, their order, and the stories attached to them."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+import photo_storage
 from auth import current_uid, verified_claims, verified_email_uid
 from database import models, schemas
 from database.database import get_db
@@ -79,10 +80,11 @@ MIN_PHOTOS = 3
 
 MAX_PHOTOS = 6
 
-#display_order matches the order the user arranged. Only the photo rows are
-#touched — the Firebase Storage objects of kept photos are reused via their URL.
+#display_order matches the order the user arranged. Kept photos reuse their
+#Storage files via their URL; the files of removed ones are deleted after the
+#response - see photo_storage.
 @router.put("/photos/sync")
-def sync_photos(payload: PhotoSync, uid: str = Depends(verified_email_uid), db: Session = Depends(get_db)):
+def sync_photos(payload: PhotoSync, background: BackgroundTasks, uid: str = Depends(verified_email_uid), db: Session = Depends(get_db)):
     me = db.query(models.User).filter(models.User.firebase_uid == uid).first()
     if not me:
         raise HTTPException(status_code=404, detail="Current User not found")
@@ -143,6 +145,13 @@ def sync_photos(payload: PhotoSync, uid: str = Depends(verified_email_uid), db: 
 
     me.has_photos = len(payload.photo_urls) > 0
     db.commit()
+
+    #only once the new set is committed: until then the old files are what
+    #the profile shows
+    removed = set(existing_stories) - set(payload.photo_urls)
+    background.add_task(
+        photo_storage.delete_unused, uid, list(payload.photo_urls), list(removed)
+    )
     return {"message": "photos synced"}
 
 #Set (or clear) the story attached to a single photo.
