@@ -109,6 +109,20 @@ jobs:
           printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
 
+          # CHECKED HERE, not by the build. A secret holding the wrong text
+          # (the copy command instead of its output, say) otherwise fails
+          # minutes later inside Gradle as a MalformedJsonException.
+          if ! python3 -m json.tool android/app/google-services.json > /dev/null 2>&1 \
+              || ! grep -q '"package_name": *"com.foitifinder.app"' android/app/google-services.json; then
+            echo "::error::GOOGLE_SERVICES_JSON is not the google-services.json for com.foitifinder.app."
+            echo "::error::Paste the whole file's contents, starting with {."
+            exit 1
+          fi
+          if ! grep -q 'class DefaultFirebaseOptions' lib/firebase_options.dart; then
+            echo "::error::FIREBASE_OPTIONS_DART is not lib/firebase_options.dart."
+            exit 1
+          fi
+
       - name: signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
