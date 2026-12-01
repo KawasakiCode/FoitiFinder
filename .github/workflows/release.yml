@@ -205,14 +205,32 @@ jobs:
         id: apk
         env:
           NAME: ${{ steps.version.outputs.name }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
-          cert=$(keytool -printcert -jarfile "$apk")
-          echo "$cert" | grep -E 'Owner|SHA256'
-          if echo "$cert" | grep -q 'CN=Android Debug'; then
-            echo "::error::The APK is signed with the debug key. Check the signing secrets."
+
+          # APKSIGNER, NOT keytool -printcert -jarfile. keytool reads only the
+          # old v1 (JAR) signature, and an APK with minSdk 24 has none - it is
+          # signed v2/v3 - so keytool answered "Not a signed jar file" for a
+          # correctly signed APK and this step failed a good build.
+          #
+          # COMPARED WITH THE KEYSTORE, not matched against "Android Debug":
+          # "signed by our key" is the claim that matters, and anything else -
+          # the debug key, somebody else's - fails it the same way.
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)apksigner"
+          signed=$("$apksigner" verify --print-certs "$apk" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          expected=$(keytool -list -v -keystore android/app/release.jks \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK signed by: ${signed:-nothing}"
+          echo "release key:   ${expected:-unreadable}"
+          if [ -z "$signed" ] || [ "$signed" != "$expected" ]; then
+            echo "::error::The APK is not signed with the release key."
             exit 1
           fi
+
           out="FoitiFinder-${NAME}.apk"
           cp "$apk" "$out"
           echo "file=$out" >> "$GITHUB_OUTPUT"
