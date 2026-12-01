@@ -226,8 +226,13 @@ jobs:
           signed=""
           for dir in $(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -Vr); do
             if certs=$("${dir}apksigner" verify --print-certs "$apk" 2>&1); then
+              # ANY PREFIX: older apksigner prints "Signer #1 certificate
+              # SHA-256 digest:", 37.0.0 prints "V2 Signer: certificate ...",
+              # and matching only the first read a correct answer as nothing.
+              # Every signer must be the one key: two distinct fingerprints
+              # make two lines, which can never equal the keystore's one.
               signed=$(printf '%s\n' "$certs" \
-                | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+                | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u)
               echo "read with $(basename "$dir")/apksigner"
               break
             fi
