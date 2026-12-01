@@ -218,9 +218,24 @@ jobs:
           # COMPARED WITH THE KEYSTORE, not matched against "Android Debug":
           # "signed by our key" is the claim that matters, and anything else -
           # the debug key, somebody else's - fails it the same way.
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)apksigner"
-          signed=$("$apksigner" verify --print-certs "$apk" \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          #
+          # NEWEST BUILD-TOOLS THAT ACTUALLY RUNS. The runner has several, and a
+          # newer apksigner can refuse the installed Java - so each is tried
+          # in turn, and if none works the last one's own error is shown rather
+          # than an empty fingerprint.
+          signed=""
+          for dir in $(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -Vr); do
+            if certs=$("${dir}apksigner" verify --print-certs "$apk" 2>&1); then
+              signed=$(printf '%s\n' "$certs" \
+                | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+              echo "read with $(basename "$dir")/apksigner"
+              break
+            fi
+          done
+          if [ -z "$signed" ]; then
+            echo "apksigner's last answer:"
+            printf '%s\n' "$certs"
+          fi
           expected=$(keytool -list -v -keystore android/app/release.jks \
               -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
             | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')

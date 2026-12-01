@@ -68,8 +68,16 @@ android {
             //them (fresh clone, second PC) can't sign with the real key. Fall back
             //to the debug key there so release builds still run for testing.
             //Never distribute an APK built that way.
+            //NEVER ON CI, though. The release workflow publishes what it builds,
+            //so there the fallback would hand people a debug-signed APK (which
+            //cannot update a properly signed install). GitHub sets CI=true.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
+            } else if (System.getenv("CI") == "true") {
+                throw GradleException(
+                    "key.properties not found at ${keystorePropertiesFile.path} - " +
+                    "a CI build must be signed with the release key"
+                )
             } else {
                 logger.warn("key.properties not found: signing the release build with the DEBUG key (testing only)")
                 signingConfigs.getByName("debug")
