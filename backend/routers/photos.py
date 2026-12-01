@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 import demo_world
 import photo_storage
+import rate_limit
 from auth import current_uid, verified_claims, verified_email_uid
 from database import models, schemas
 from database.database import get_db
@@ -85,7 +86,17 @@ MAX_PHOTOS = 6
 #Storage files via their URL; the files of removed ones are deleted after the
 #response - see photo_storage.
 @router.put("/photos/sync")
-def sync_photos(payload: PhotoSync, background: BackgroundTasks, uid: str = Depends(verified_email_uid), db: Session = Depends(get_db)):
+def sync_photos(
+    payload: PhotoSync,
+    background: BackgroundTasks,
+    #LIMITED BECAUSE EVERY SYNC REACHES STORAGE. The cleanup after it lists
+    #the user's gallery and deletes what is unused, and Google bills those
+    #per operation - so a script calling this in a loop would cost money the
+    #other endpoints cannot. Twenty a minute is far beyond anybody editing
+    #their photos by hand.
+    uid: str = Depends(rate_limit.per_user("photo_sync", 20)),
+    db: Session = Depends(get_db),
+):
     me = db.query(models.User).filter(models.User.firebase_uid == uid).first()
     if not me:
         raise HTTPException(status_code=404, detail="Current User not found")

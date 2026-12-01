@@ -4075,6 +4075,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This is the demo account, so it can\'t be deleted. Everything you changed resets the next time someone logs in.'**
   String get demoAccountCannotBeDeleted;
+
+  /// No description provided for @accountNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t find an account for this login, so you\'ve been signed out. If it was deleted, you can sign up again.'**
+  String get accountNotFound;
 }
 
 class _AppLocalizationsDelegate

@@ -267,7 +267,7 @@ jobs:
           body: |
             Android APK for FoitiFinder ${{ steps.version.outputs.name }}.
 
-            **Install:** download `${{ steps.apk.outputs.file }}` on an Android phone and open it. Android will ask you to allow installs from your browser or file manager the first time.
+            **Install:** download `${{ steps.apk.outputs.file }}` on an Android phone and open it. Android will ask you to allow installs from your browser or file manager the first time, and Play Protect will offer to scan the app because it was not installed from the Play Store: choose **Scan app**.
 
             **Log in** with the shared demo account from the [README](https://github.com/${{ github.repository }}#-try-it). Signing up needs a Greek university email.
 

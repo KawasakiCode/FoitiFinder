@@ -24,6 +24,7 @@ import 'package:foitifinder/providers/notifications_provider.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/wrappers/auth_wrapper.dart';
+import 'package:foitifinder/wrappers/internet_wrapper.dart';
 
 /// The app's one navigator, so the reset can reach it from outside the tree.
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -42,6 +43,21 @@ StreamSubscription<T?> watchForSignOut<T>(
     if (user == null && signedIn) onSignedOut();
     signedIn = user != null;
   });
+}
+
+/// Sign out because the server has no account for this login, and say so.
+///
+/// THE SIGN-OUT USED TO BE SILENT. Firebase accepted the password, the
+/// backend answered 404 for the profile (account deleted, banned, or never
+/// created - the production demo login before its rows existed), and the app
+/// signed out without a word: the login form simply blanked itself, which
+/// reads as a bug or a typo. The message goes to the app-wide messenger, so
+/// it is still on screen after the reset brings up the login page.
+Future<void> signOutMissingAccount(String message) async {
+  globalMessengerKey.currentState?.showSnackBar(
+    SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
+  );
+  await FirebaseAuth.instance.signOut();
 }
 
 /// Start watching Firebase for sign-outs. Called once, from main.

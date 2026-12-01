@@ -2098,4 +2098,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get demoAccountCannotBeDeleted =>
       'This is the demo account, so it can\'t be deleted. Everything you changed resets the next time someone logs in.';
+
+  @override
+  String get accountNotFound =>
+      'We couldn\'t find an account for this login, so you\'ve been signed out. If it was deleted, you can sign up again.';
 }

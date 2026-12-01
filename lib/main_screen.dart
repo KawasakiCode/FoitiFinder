@@ -12,6 +12,7 @@ import 'package:foitifinder/models/matches_model.dart';
 import 'package:foitifinder/pages/main_pages/matches_page.dart';
 import 'package:foitifinder/services/api_services.dart';
 import 'package:foitifinder/services/connectivity.dart';
+import 'package:foitifinder/wrappers/sign_out_reset.dart';
 import 'package:foitifinder/services/error_reporting.dart';
 import 'package:foitifinder/widgets/top_banner.dart';
 import 'package:foitifinder/providers/notifications_provider.dart';
@@ -354,7 +355,9 @@ class _MainScreenState extends State<MainScreen> {
       //but still login
       //If database says user is null then the user has been deleted or banned and so we sign out
       if (user == null) {
-        await FirebaseAuth.instance.signOut();
+        await signOutMissingAccount(
+          AppLocalizations.of(context)!.accountNotFound,
+        );
       }
     }
   }

@@ -2109,4 +2109,8 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get demoAccountCannotBeDeleted =>
       'Αυτός είναι ο λογαριασμός επίδειξης, οπότε δεν διαγράφεται. Ό,τι άλλαξες επανέρχεται την επόμενη φορά που θα συνδεθεί κάποιος.';
+
+  @override
+  String get accountNotFound =>
+      'Δεν βρέθηκε λογαριασμός για αυτή τη σύνδεση, οπότε αποσυνδέθηκες. Αν διαγράφηκε, μπορείς να εγγραφείς ξανά.';
 }

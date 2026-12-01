@@ -133,3 +133,17 @@ class TestThroughTheEndpoint:
 
         assert client.get(f"/users/{her.id}/profile").status_code == 429
         assert client.get("/users/feed").status_code == 200
+
+
+def test_photo_syncs_are_limited(as_user, make_user):
+    """Every sync lists and deletes files in Storage, which is billed per
+    operation, so a loop calling it has to be stopped."""
+    me = make_user(name="Me", photos=0)
+    client = as_user(me)
+    urls = [f"https://e.com/{i}.jpg" for i in range(3)]
+
+    codes = [client.put("/photos/sync", json={"photo_urls": urls}).status_code
+             for _ in range(25)]
+
+    assert codes[:20] == [200] * 20
+    assert 429 in codes[20:]

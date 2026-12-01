@@ -16,6 +16,8 @@ A Flutter app (`lib/`), a FastAPI + PostgreSQL backend (`backend/`), and Firebas
 
 ### 🔑 Try it
 
+Download the APK from [Releases](../../releases/latest) and open it on an Android phone. Because it is not installed from the Play Store, Android asks once whether to let **Play Protect scan the app** ("Play Protect hasn't seen this app before"): choose **Scan app**, and it installs normally once the check is done.
+
 Sign-up needs a verified Greek university email, so the app has a **shared demo login** instead:
 
 | | |

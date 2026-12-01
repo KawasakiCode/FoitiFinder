@@ -832,5 +832,6 @@
       }
     }
   },
-  "demoAccountCannotBeDeleted": "This is the demo account, so it can't be deleted. Everything you changed resets the next time someone logs in."
+  "demoAccountCannotBeDeleted": "This is the demo account, so it can't be deleted. Everything you changed resets the next time someone logs in.",
+  "accountNotFound": "We couldn't find an account for this login, so you've been signed out. If it was deleted, you can sign up again."
 }

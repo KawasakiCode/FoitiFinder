@@ -11,6 +11,7 @@ import 'package:foitifinder/pages/auth_pages/verify_email.dart';
 import 'package:foitifinder/providers/profile_provider.dart';
 import 'package:foitifinder/providers/settings_providers.dart';
 import 'package:foitifinder/wrappers/setup_steps.dart';
+import 'package:foitifinder/wrappers/sign_out_reset.dart';
 import 'package:provider/provider.dart';
 
 class SetupWrapper extends StatefulWidget {
@@ -119,8 +120,9 @@ class _SetupWrapperState extends State<SetupWrapper> {
     //404, so this account really is gone (deleted or banned). Only this case
     //justifies signing out.
     if (user == null) {
-      await FirebaseAuth.instance.signOut();
-      return; //authStateChanges rebuilds AuthWrapper -> LoginPage
+      //said, not silent - see signOutMissingAccount
+      await signOutMissingAccount(text.accountNotFound);
+      return;
     }
 
     //Settings are SECONDARY: fire-and-forget so a slow/booting backend can't
