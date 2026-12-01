@@ -8,11 +8,9 @@ A Flutter app (`lib/`), a FastAPI + PostgreSQL backend (`backend/`), and Firebas
 
 ### 🎥 Demo
 
-[![Watch the FoitiFinder demo](https://img.youtube.com/vi/nyg57k5ma9A/hqdefault.jpg)](https://youtu.be/nyg57k5ma9A) 
+[![Watch the FoitiFinder demo](https://img.youtube.com/vi/b4ElL_w25gA/hqdefault.jpg)](https://youtu.be/b4ElL_w25gA)
 
-> ▶️ **[Watch the full demo on YouTube](https://youtu.be/nyg57k5ma9A)**
-
-> The video is from an earlier build and does not yet show matching or the Instagram exchange.
+> ▶️ **[Watch the full demo on YouTube](https://youtu.be/b4ElL_w25gA)**
 
 ### 🔑 Try it
 
