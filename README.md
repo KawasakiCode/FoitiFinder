@@ -23,7 +23,7 @@ Sign-up needs a verified Greek university email, so the app has a **shared demo 
 | Email | `predator.dot.games@gmail.com` |
 | Password | `FoitiDemo#2026` |
 
-The demo account lives in a world of its own: it only ever sees demo profiles, and real users never see it. **Every time someone logs in to it, the whole demo world is put back to its starting state** — swipes, matches, reports, profile edits and uploaded photos are all undone, and two of the demo profiles (Danai and Katerina) have already liked you, so a right swipe on either is an instant match. The faces are AI-generated; none of them is a real person. Relaunching the app keeps your session; logging out and back in starts over. The account itself cannot be deleted.
+The demo account lives in a world of its own: it only ever sees demo profiles, and real users never see it. **Every time someone logs in to it, the whole demo world is put back to its starting state** — swipes, matches, reports, profile edits and uploaded photos are all undone, and two of the demo profiles (Danai and Katerina) have already liked you, so a right swipe on either is an instant match. Share your Instagram on that match and the demo profile says yes straight away, so you see the handle exchange complete. The faces are AI-generated; none of them is a real person. Relaunching the app keeps your session; logging out and back in starts over. The account itself cannot be deleted.
 
 > ⚠️ Two people logged in to the demo at the same moment share one world, and the second login resets the first one's session.
 

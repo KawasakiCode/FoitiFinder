@@ -239,3 +239,39 @@ def test_a_visitor_replacing_a_photo_does_not_delete_the_snapshots_file(
     kept, removed = calls[-1]
     assert set(original) <= set(kept)
     assert original[1] not in removed
+
+
+class TestTheDemoSaysYesBack:
+    """Demo profiles never answer on their own, so a visitor would stop at
+    "Waiting for Danai" and never see the handle exchange the app is built
+    around. Confirming as the demo account completes it at once."""
+
+    def _match(self, db, a, b):
+        match = models.Matches(user_a_id=a.id, user_b_id=b.id)
+        db.add(match)
+        db.flush()
+        return match
+
+    def test_sharing_with_a_demo_profile_reveals_at_once(self, db, world, as_user):
+        account, danai = world["account"], world["danai"]
+        #the visitor completed the match by liking back, which makes them
+        #user_a - the side allowed to answer first (see record_swipe)
+        match = self._match(db, account, danai)
+
+        body = as_user(account).post(f"/matches/{match.id}/confirm").json()
+
+        assert body["revealed"] is True
+        assert body["instagram_handle"] == danai.instagram_handle
+        db.refresh(match)
+        assert match.a_confirmed_at is not None and match.b_confirmed_at is not None
+
+    def test_real_people_still_wait_for_each_other(self, db, make_user, as_user):
+        me, them = make_user(name="Me"), make_user(name="Them")
+        match = self._match(db, me, them)
+
+        body = as_user(me).post(f"/matches/{match.id}/confirm").json()
+
+        assert body["revealed"] is False
+        assert body["instagram_handle"] is None
+        db.refresh(match)
+        assert match.b_confirmed_at is None

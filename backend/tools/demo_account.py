@@ -194,9 +194,6 @@ DEFAULT_PERSON = dict(age=22, height_cm=168, city="Athens",
                       pronouns="she/her", interest_tags=["Travel", "Coffee"],
                       trait_tags=["Curious"], languages_spoken=["Greek"])
 
-STORIES = ["Took this one myself, very proud.", "Best weekend of the year.",
-           "My happy place."]
-
 
 def generated_password() -> str:
     alphabet = string.ascii_letters + string.digits
@@ -293,7 +290,11 @@ def upsert_person(db, name: str, photo_urls: list[str]) -> models.User:
     for order, url in enumerate(urls):
         db.add(models.Photos(user_id=person.id, photo_url=url,
                              display_order=order,
-                             story=None if order == 0 else STORIES[order % len(STORIES)]))
+                             #NO CAPTIONS. The top-up photos are
+                             #whatever picsum returns, and a fixed
+                             #caption on an unknown picture reads
+                             #wrong as often as right.
+                             story=None))
     return person
 
 

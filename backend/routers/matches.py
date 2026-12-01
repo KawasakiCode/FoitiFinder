@@ -315,6 +315,22 @@ def confirm_match(match_id: int, uid: str = Depends(verified_email_uid), db: Ses
         db.commit()
         raise HTTPException(status_code=404, detail="Match not found")
 
+    #THE DEMO WORLD SAYS YES BACK. Demo profiles are rows, not people, so
+    #nobody would ever answer - and a recruiter trying the demo login would
+    #stop at "Waiting for Danai" without seeing the one thing the app is
+    #built around, the handle exchange. So when the demo account says yes to
+    #a demo profile, that profile says yes in the same breath, and the reveal
+    #below happens now. Both sides must be demo: visibility.py keeps the two
+    #worlds apart, so a real person is never answered for. The next demo
+    #sign-in resets the match away (demo_world.py).
+    if me.is_demo and other.is_demo and other_confirmed is None:
+        if i_am_a:
+            match.b_confirmed_at = now
+        else:
+            match.a_confirmed_at = now
+        db.commit()
+        other_confirmed = now
+
     #BOTH HANDLES HAVE TO EXIST for there to be an exchange. Setup refuses to
     #let anyone past without one, but a row written before that page existed
     #can still be NULL until its owner next opens the app - and an exchange
