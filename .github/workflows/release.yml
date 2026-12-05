@@ -96,6 +96,17 @@ jobs:
               missing=1
             fi
           done
+          # NON-EMPTY IS NOT ENOUGH. v1.0.0 shipped with this secret set to
+          # something that was not a DSN: the check above passed, the build
+          # passed, and the app quietly ran without Sentry, because no DSN
+          # means no Sentry by design. A DSN has one shape; insist on it.
+          # [[ =~ ]] rather than grep: grep matches line by line, so a value
+          # with the DSN on one line and junk on another would pass.
+          dsn='^https://[0-9a-f]+@[a-z0-9.-]+\.sentry\.io/[0-9]+$'
+          if [ -n "$SENTRY_DSN_FLUTTER" ] && ! [[ "$SENTRY_DSN_FLUTTER" =~ $dsn ]]; then
+            echo "::error::SENTRY_DSN_FLUTTER is not a DSN. Paste the Flutter project's DSN (https://<key>@<org>.ingest.<region>.sentry.io/<project>) and nothing else."
+            missing=1
+          fi
           exit $missing
 
       # Every file below is written from an environment variable, never by
