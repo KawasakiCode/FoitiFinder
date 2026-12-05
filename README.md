@@ -308,3 +308,9 @@ A USB-connected phone can reach the host loopback instead, which avoids the LAN 
 adb reverse tcp:8000 tcp:8000
 flutter run
 ```
+
+---
+
+## License
+
+[MIT](LICENSE). The demo profiles' photos are not part of the code and are not covered by it.
