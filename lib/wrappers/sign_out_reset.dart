@@ -70,22 +70,70 @@ void _resetToLogin() {
   if (navigator == null) return;
   final context = navigator.context;
 
-  navigator.pushAndRemoveUntil(
-    PageRouteBuilder<void>(
-      pageBuilder: (_, _, _) => const AuthWrapper(),
-      transitionsBuilder: (_, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ),
-    (_) => false,
-  );
-
-  //AFTER THE FRAME, so the pages being removed are already out of the tree.
-  //Clearing first would rebuild them with no user, and a page that reads the
-  //user during build throws - the grey box the Profile tab turned into.
-  WidgetsBinding.instance.addPostFrameCallback((_) {
+  resetStackTo(navigator, (_) => const AuthWrapper(), () {
     //the next account must not inherit this one's profile, settings or bell
     context.read<SettingsProvider>().clearData();
     context.read<ProfileProvider>().clearData();
     context.read<NotificationsProvider>().clear();
+  });
+}
+
+/// Replace the whole stack with [home], fading it in, and call [clearAccount]
+/// once the pages it replaced are gone.
+///
+/// ONCE THEY ARE GONE, NOT ONE FRAME LATER. The old pages are not unmounted
+/// when pushAndRemoveUntil returns: Flutter keeps a removed route alive until
+/// the route above it has finished its transition, so the fade has something
+/// to fade over. They are still mounted and still listening to the providers
+/// for the whole fade. Clearing after a single frame rebuilt them with no
+/// user, and the Profile tab's `currentUser!` threw on every logout - unseen,
+/// under the page fading in, but reported to Sentry by every demo visitor,
+/// since logging out is how the demo resets.
+@visibleForTesting
+void resetStackTo(
+  NavigatorState navigator,
+  WidgetBuilder home,
+  VoidCallback clearAccount,
+) {
+  final route = PageRouteBuilder<void>(
+    pageBuilder: (context, _, _) => home(context),
+    transitionsBuilder: (_, animation, _, child) =>
+        FadeTransition(opacity: animation, child: child),
+  );
+  navigator.pushAndRemoveUntil(route, (_) => false);
+
+  var cleared = false;
+  //and still one frame after that: the transition finishing is what lets the
+  //navigator drop the old routes, and the frame after it is when they leave
+  //the tree
+  void clearAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (cleared) return;
+    cleared = true;
+    clearAccount();
+  });
+
+  //THE STATUS IS READ A FRAME LATER, NOT NOW. Straight after the push, the
+  //route's animation is a placeholder that reports itself complete; the
+  //navigator swaps in the real fade when it installs the route. Read now, it
+  //says the fade is already over - which is how the first version of this
+  //fix still cleared one frame in.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final animation = route.animation;
+    if (animation == null || animation.isCompleted) {
+      clearAfterFrame();
+      return;
+    }
+    void onStatus(AnimationStatus status) {
+      //dismissed too: a fade that never completes must still clear, or the
+      //next login would start with this account's profile
+      if (status != AnimationStatus.completed &&
+          status != AnimationStatus.dismissed) {
+        return;
+      }
+      animation.removeStatusListener(onStatus);
+      clearAfterFrame();
+    }
+
+    animation.addStatusListener(onStatus);
   });
 }
